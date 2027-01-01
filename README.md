@@ -1,43 +1,90 @@
+<div align="center">
+
 # universal-mcp
 
-**One agent-first MCP server for all reverse-engineering tools.** IDA Pro
-(Hex-Rays via idalib), Ghidra (PyGhidra headless + GUI bridge), radare2,
-GDB/MI, x64dbg, WinDbg/CDB, Frida — plus the local toolchain (capa, FLOSS,
-YARA-X, Detect It Easy, UPX, pe-sieve, hollows_hunter, ScyllaHide, jadx,
-strings) and curated devirtualization integrations (NoVmp/VTIL,
-themida-unmutate, OldRod, unlicense, …).
+**One agent-first MCP server for all reverse engineering.**
 
-One server. One config. One tool namespace (~85 tools). Built for AI agents,
-tuned to never block an IDE: cached background environment scans and
-thread-offloaded tool calls keep every client responsive even while a
-42-second Ghidra analysis is running.
+IDA Pro · Ghidra · radare2 · GDB · x64dbg · WinDbg/CDB · Frida — plus
+unpacking, devirtualization, crash triage and the whole local RE toolchain,
+behind one non-blocking tool namespace built for AI agents.
 
-> **Windows-first.** The bootstrap, tool fetcher and debugger backends target
-> Windows 10/11 x64. Most static tooling also works on Linux/macOS, but the
-> supported path is Windows.
+[![CI](https://github.com/ghostshell-org/universal-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ghostshell-org/universal-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![Platform](https://img.shields.io/badge/platform-windows-0078D6.svg)](INSTALL.md)
+[![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-black.svg)](https://modelcontextprotocol.io)
+
+*Windows-first · 90 tools · no external MCP servers needed*
+
+</div>
+
+---
+
+## Why
+
+Point an AI agent at a binary and it should be able to **triage, unpack,
+decompile, debug, pivot and report** — without you copying addresses between
+four tools. Existing MCP servers expose one tool each; stacking them means
+N configs, N handshakes and no shared session/symbol state. This project is
+**one server** that orchestrates everything, with the ergonomics agents need:
+
+- **Structured everything** — every response carries `ok`, actionable
+  `error{code, suggested_fix}`, and `next_actions`. No wall-of-text parsing.
+- **Never blocks the IDE** — tool bodies run in worker threads; environment
+  scans are cached background jobs. Concurrent calls stay sub-second even
+  during a 40-second Ghidra analysis.
+- **Cross-tier workflows** — `crash_to_source` goes from a `.dmp` to
+  decompiled pseudocode of the faulting function in one call (~6s).
+  `pivot_to_static` maps any live debugger address into an IDA/Ghidra
+  session.
+- **Memory across sessions** — renames persist in a symbol DB; every tool
+  call is recorded (FTS-searchable) so past analyses are replayable.
+- **Detects, never reinstalls** — the doctor finds your existing IDA,
+  Ghidra, x64dbg, … and the fetchers only download what's missing, from
+  official release pages.
+
+## What's inside
+
+| Area | Highlights |
+|---|---|
+| **Static engines (EAL)** | IDA Pro 9 (idalib workers, Hex-Rays), Ghidra (PyGhidra + persistent analyzed-project cache), radare2 — one neutral surface, capability matrix, cross-engine `compare_decompilation` / `sync_symbols` |
+| **Debuggers (DAL)** | GDB/MI, x64dbg (automate ZMQ + ScyllaHide anti-anti-debug), WinDbg/CDB incl. crash dumps, Frida 17, IDA GUI bridge plugin |
+| **Crash triage** | `dbg_open_dump`, `crash_analyze` (structured `!analyze -v`), `crash_to_source` (dump → decompiled faulting function + callers) |
+| **Anti-analysis & unpacking** | protector YARA detection (VMProtect/Themida/CV/Enigma/PELock/EXECryptor/ASProtect/UPX/MPRESS), `anti_bypass` (PEB hardening, NtQueryInformationProcess, timing freeze), `unpack_run` OEP trace, `unpack_dump`, PE-sieve / hollows_hunter |
+| **Devirtualization** | `devirt_auto` picks & runs the right tool per protector (NoVmp/VTIL, vmpdump, themida-unmutate, OldRod, unlicense) — cloned on demand |
+| **Symbols** | cross-engine SQLite symbol memory, Microsoft symbol server fetch, DebugInfo Workbench evidence export |
+| **Recording** | every tool call → SQLite+FTS5: `recording_search` / `_timeline` / `_export` / `_stats` |
+| **Long tail** | capa, FLOSS, YARA-X, DIE, UPX, jadx, dnSpy, strings + proxy for any third-party MCP server |
+
+Full tool catalog: [TOOL_REFERENCE.md](TOOL_REFERENCE.md) · workflow recipes:
+[AGENTS.md](AGENTS.md) · design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Install (Windows)
 
-Humans: follow [INSTALL.md](INSTALL.md) top to bottom.
-**AI agents: execute [INSTALL.md](INSTALL.md) directly — it is written as
-your playbook** (preflight → venv → tool fetch → verify → IDE registration →
-skills → smoke test). Highlights:
+Humans follow [INSTALL.md](INSTALL.md); **AI agents execute it directly —
+it's written as your playbook** (preflight → venv → tool fetch → verify →
+IDE registration → skills → smoke test):
 
 ```powershell
+git clone https://github.com/ghostshell-org/universal-mcp
+cd universal-mcp
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[all]"
-.venv\Scripts\python scripts\fetch_tools.py        # detect + fetch official releases
+.venv\Scripts\python scripts\fetch_tools.py      # detect + fetch official releases
+.venv\Scripts\python scripts\fetch_skills.py     # latest REA skills from morluto/rea
 .venv\Scripts\python -m universal_re_mcp.server --doctor
 ```
 
-Then add ONE MCP entry to any client (opencode, Claude Desktop, Cursor,
-Windsurf, … — full snippets in [INSTALL.md](INSTALL.md#step-4--register-the-mcp-server-in-the-users-ide)):
+Then one MCP entry in any client (opencode / Claude Desktop / Cursor /
+Windsurf / anything stdio- or HTTP-MCP-capable — snippets in
+[INSTALL.md](INSTALL.md#step-4--register-the-mcp-server-in-the-users-ide) and
+`configs/*.json.example`):
 
 ```json
 {
   "mcpServers": {
     "universal-re": {
-      "command": "<REPO>\\.venv\\Scripts\\python.exe",
+      "command": "<repo>\\.venv\\Scripts\\python.exe",
       "args": ["-m", "universal_re_mcp.server", "--ext", "static,triage,dbg,script"],
       "env": { "GHIDRA_INSTALL_DIR": "<your ghidra>", "JAVA_HOME": "<jdk21+>" }
     }
@@ -45,81 +92,70 @@ Windsurf, … — full snippets in [INSTALL.md](INSTALL.md#step-4--register-the-
 }
 ```
 
-Streamable HTTP for multi-client use:
-`python -m universal_re_mcp.server --transport streamable-http --port 8765 --ext all`
+Guided agent skills ship in `skills/` (`re-triage`, `re-unpack`, `re-debug`,
+`re-devirt`, `re-symbols`); `fetch_skills.py` adds the latest
+[REA](https://github.com/morluto/rea) skills on top.
 
-## First calls
+## Example session
 
-1. `env_doctor()` — instant cached host scan (full scan runs in background)
-2. `triage_file(path=...)` — hashes, format, packer hints, PE/ELF facts
-3. `db_open(path=..., engine='auto')` → `session_id`
-4. `static_functions` → `static_strings` → `static_decompile`
-5. `sym_rename` / `sym_comment` / `db_save`
+```
+agent: triage D:/samples/suspect.exe
+  → triage_file      : PE x64, entropy 7.8 in . UPX0/. UPX1 → packed
+  → unpack_scan      : UPX, difficulty low, strategy: trace-to-OEP
+  → unpack_run       : OEP at RVA 0x143c9 (section hop confirmed)
+  → unpack_dump      : dumped + imports rebuilt (pe-sieve /imp 3)
+agent: what validates the license?
+  → db_open(ud)      : engine=ida, session db_1
+  → static_strings   : "license key must be 16 chars"
+  → static_decompile : check_pw() at 0x1400012a0 — xor loop vs table
+  → pivot_to_static  : live x64dbg hit @0x7ff6…123 → same function confirmed
+  → sym_rename       : check_pw → validate_license_key   (persisted to symdb)
+```
 
-Guided workflows ship as skills (`skills/re-*`): triage, unpack, debug,
-devirtualize, symbols — copy them into your client's skills directory
-(Step 5 of INSTALL.md).
+Crash triage in one call:
 
-## What's inside
-
-- **Static engines**: IDA Pro 9.5 (idalib workers, Hex-Rays), Ghidra
-  (PyGhidra headless with persistent analyzed-project cache — repeat opens
-  skip auto-analysis — + GhidraMCP GUI bridge), radare2 — one neutral tool
-  surface, capability matrix, cross-engine `compare_decompilation`/`sync_symbols`.
-- **Debuggers (DAL)**: GDB/MI (+gdbserver), x64dbg (automate ZMQ plugin +
-  ScyllaHide anti-anti-debug), WinDbg/CDB, Frida 17, IDA GUI bridge plugin
-  (`plugin/ida_universal_bridge.py`).
-- **Anti-analysis & unpacking**: `unpack_scan` (VMProtect/Themida/
-  CodeVirtualizer/Enigma/PELock/EXECryptor/ASProtect/UPX/MPRESS detection +
-  strategy), `anti_scan_static`, `anti_bypass` (Frida hook suite + PEB
-  hardening + timing freeze), `unpack_run` (x64dbg conditional trace to OEP,
-  gdb fallback), `unpack_dump` (virtual main-module dump + PE-sieve),
-  `dump_process` (pe-sieve / hollows_hunter).
-- **Devirtualization orchestration**: `devirt_auto` picks and runs the right
-  curated tool per protector (NoVmp/vmpdump for VMProtect, themida-unmutate
-  for Themida/CV mutation, OldRod/unlicense for .NET VMs); clones them on
-  demand via `scripts/fetch_references.py`. See
-  [DEVIRTUALIZATION.md](DEVIRTUALIZATION.md).
-- **Symbol intelligence**: cross-engine SQLite symbol memory (renames survive
-  sessions/engines), `sym_fetch` (Microsoft symbol server), `sym_generate`
-  (DebugInfo Workbench evidence export).
-- **Long-tail toolchain**: capa, FLOSS, YARA-X, DIE, UPX, Sysinternals
-  strings, jadx, dnSpy, peview — all auto-detected, never re-installed.
-- **Proxy**: spawn any third-party MCP server, re-exposed as
-  `proxy_<name>_<tool>`.
+```json
+{"tool": "crash_to_source", "arguments": {"path": "C:/dumps/crash.dmp"}}
+→ exception c0000005 · faulting crasher+0x14b8 · decompiled `vuln()` (7 lines) · 1 caller
+```
 
 ## Performance contract
 
 | Operation | Latency |
 |---|---|
-| MCP initialize | ~2s (SDK import floor, once per client session) |
-| `env_doctor` | 0.01s cached / ≤0.5s stub while first scan runs in background |
-| concurrent calls during a long analysis | worst 0.55s (event loop never blocked) |
-| Ghidra repeat `db_open` | ~14s JVM boot (analyzed project cached in `%LOCALAPPDATA%`) |
+| MCP initialize | ~2s (once per client session) |
+| `env_doctor` | 0.01s cached / ≤0.5s stub while background scan runs |
+| concurrent calls during a long analysis | worst 0.55s |
+| `crash_analyze` (offline symbols) | ~1s |
+| `crash_to_source` (dump → pseudocode) | ~6s |
+| Ghidra repeat `db_open` | ~14s JVM boot (analysis cached by content hash) |
 | static ops after open | ~0.01s |
 
-Proof harness: `scripts/test_concurrency.py`.
+Proof harness: `scripts/test_concurrency.py` · crash pipeline:
+`scripts/dev/test_crash_pipeline.py`.
 
 ## Safety
 
-Read-only by default. `--unsafe` gates target mutation (mem_write, patches on
-disk, process kill). Every mutating call is written to a JSONL audit log.
-See [SECURITY.md](SECURITY.md).
+Read-only by default. `--unsafe` gates target mutation (memory writes, disk
+patches, process kill); every mutating call lands in a JSONL audit log.
+Authorized-analysis scope only — see [SECURITY.md](SECURITY.md).
 
 ## Repo layout
 
 ```
-src/universal_re_mcp/   server, EAL (engines), DAL (debuggers), tools, proxy
-plugin/                 IDA GUI bridge plugin (install into IDA plugins dir)
-skills/                 agent workflow skills (re-triage, re-unpack, ...)
-signatures/             YARA rules (protector detection)
-scripts/                fetch_tools.py, fetch_references.py, test_concurrency.py
-evals/ tests/ fixtures/ eval harness, pytest suite, sample targets
-INSTALL.md              the agent playbook — full Windows setup
-AGENTS.md               11 workflow recipes        TOOL_REFERENCE.md  ~90 tools
-DEVIRTUALIZATION.md     protector playbook          SECURITY.md
+src/universal_re_mcp/   server · EAL · DAL · tools · orchestrator · recorder
+plugin/                 IDA GUI bridge plugin
+skills/                 agent workflow skills        scripts/  fetchers + harnesses
+signatures/             protector YARA rules         evals/ tests/ fixtures/
+INSTALL.md              agent setup playbook         docs/ARCHITECTURE.md
 ```
 
-## License
+## Contributing & license
 
-MIT — see [LICENSE](LICENSE).
+[CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules (agent-first JSON
+contract, no client blocking, detect-don't-duplicate). MIT — [LICENSE](LICENSE).
+
+Built on the shoulders of IDA Pro, Ghidra, radare2, x64dbg-automate,
+ScyllaHide, pe-sieve, capa, FLOSS, Frida, NoVmp, themida-unmutate, OldRod,
+unlicense, DebugInfo Workbench, and inspired by the wider RE-MCP community
+(ctxdebug, GhidraMCP, ida-pro-mcp). All trademarks belong to their owners.

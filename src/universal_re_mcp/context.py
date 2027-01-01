@@ -26,6 +26,7 @@ class AppContext:
     dal: Any = None
     proxies: Any = None
     symdb: Any = None
+    recorder: Any = None
     root: Path = field(default_factory=lambda: Path.cwd())
 
     def __post_init__(self) -> None:
@@ -35,6 +36,11 @@ class AppContext:
             self.symdb = SymbolDB(self.cfg.artifacts_path / "symbols.db")
         except Exception:
             self.symdb = None
+        try:
+            from .recorder import Recorder
+            self.recorder = Recorder(self.cfg.artifacts_path / "recordings.db")
+        except Exception:
+            self.recorder = None
         # doctor: single-flight background scan + cache. The MCP thread must
         # never sit inside scan() (~15s of subprocess version probes) — IDEs
         # treat that as a hung server and interrupt.

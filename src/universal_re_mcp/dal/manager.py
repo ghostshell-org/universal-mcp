@@ -182,6 +182,37 @@ class DebuggerManager:
         art.event("dbg_attach", summary=f"{chosen} attached to {name or pid}", why=why)
         return sess
 
+    def open_dump(self, path: str, backend: str = "windbg",
+                  symbols: bool = False) -> DebugSession:
+        """Open a crash dump (.dmp/.mdmp) in a debugger session."""
+        if not Path(path).exists():
+            raise UrmError("NOT_FOUND", f"dump not found: {path}", "pass an absolute path")
+        if backend != "windbg":
+            raise UrmError("CAPABILITY_UNSUPPORTED",
+                           f"crash dumps are handled by the windbg backend (got {backend!r})",
+                           "use backend=windbg or auto")
+        sid = new_session_id("dump")
+        art = SessionArtifacts(self.cfg.artifacts_path, sid,
+                               {"kind": "dump", "path": path, "backend": "windbg"})
+        be = self._make_backend("windbg", art.dir)
+        be.session_id = sid
+        sess = DebugSession(id=sid, backend_name="windbg", backend=be, artifacts=art)
+        with self._lock:
+            self.sessions[sid] = sess
+        try:
+            info = be.open_dump(path, symbols=symbols)
+        except Exception:
+            with self._lock:
+                self.sessions.pop(sid, None)
+            try:
+                be.close()
+            except Exception:
+                pass
+            raise
+        art.set_meta(session_id=sid, backend="windbg", path=path, dump=info)
+        art.event("dbg_open_dump", summary=f"dump opened {Path(path).name}")
+        return sess
+
     def get(self, session_id: str) -> DebugSession:
         with self._lock:
             s = self.sessions.get(session_id)

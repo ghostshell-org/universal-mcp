@@ -59,10 +59,11 @@ def build_server(cfg, ctx: AppContext) -> FastMCP:
         pass
 
     # ------------------------------------------------------------------
-    from .tools import db_tools, engine_tools, static_tools
+    from .tools import db_tools, engine_tools, recording_tools, static_tools
     db_tools.register(mcp, ctx)
     static_tools.register(mcp, ctx)
     engine_tools.register(mcp, ctx)
+    recording_tools.register(mcp, ctx)
 
     if cfg.has_ext("triage"):
         from .tools import anti_tools, devirt_tools, symbol_tools, triage_tools
@@ -74,10 +75,11 @@ def build_server(cfg, ctx: AppContext) -> FastMCP:
     if cfg.has_ext("dbg"):
         from .dal.manager import DebuggerManager
         ctx.dal = DebuggerManager(cfg, ctx.doctor)
-        from .tools import anti_tools, dal_tools, frida_tools
+        from .tools import anti_tools, dal_tools, frida_tools, orchestrator_tools
         dal_tools.register(mcp, ctx)
         frida_tools.register(mcp, ctx)
         anti_tools.register_dbg(mcp, ctx)
+        orchestrator_tools.register(mcp, ctx)
 
     if cfg.has_ext("proxy"):
         from .proxy.manager import ProxyManager
@@ -86,13 +88,15 @@ def build_server(cfg, ctx: AppContext) -> FastMCP:
         proxy_tools.register(mcp, ctx)
 
     # ------------------------------------------------------------------
-    # ------------------------------------------------------------------
     # Never block the event loop (how production MCP servers behave): every
     # sync tool body is offloaded to a worker thread, so a long call — Ghidra
     # db_open with analysis, dbg_wait_event, unpack traces — can never stall
     # other requests, keepalives, or the IDE waiting on unrelated responses.
+    # The same wrapper feeds the session recorder (every call: args, outcome,
+    # timing) — individual tools stay unaware.
     import functools
     import inspect as _inspect
+    import time as _time
 
     import anyio
 
@@ -100,9 +104,35 @@ def build_server(cfg, ctx: AppContext) -> FastMCP:
         fn = tool_obj.fn
         if _inspect.iscoroutinefunction(fn):
             return
+        name = getattr(tool_obj, "name", None) or getattr(fn, "__name__", "tool")
 
         async def _runner(*args, **kwargs):
-            return await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs))
+            t0 = _time.time()
+            ok, result = True, None
+            try:
+                result = await anyio.to_thread.run_sync(
+                    functools.partial(fn, *args, **kwargs))
+                return result
+            except Exception as exc:
+                ok = False
+                result = f"{type(exc).__name__}: {exc}"
+                raise
+            finally:
+                if ctx.recorder is not None:
+                    try:
+                        a = kwargs or dict(zip(
+                            getattr(fn, "__annotations__", {}) or {}, args))
+                        summary = result if isinstance(result, dict) else result
+                        if isinstance(summary, dict):
+                            summary = {k: summary.get(k) for k in
+                                       ("ok", "engine", "error", "returned", "total")
+                                       if k in summary}
+                        ctx.recorder.record(
+                            name, a if isinstance(a, dict) else {}, ok,
+                            int((_time.time() - t0) * 1000), summary,
+                            (a or {}).get("session_id") if isinstance(a, dict) else None)
+                    except Exception:
+                        pass
 
         functools.wraps(fn)(_runner)
         tool_obj.fn = _runner

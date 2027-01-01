@@ -70,6 +70,17 @@ cloned on demand — never bundle them:
 .venv\Scripts\python scripts\fetch_references.py --all      # everything
 ```
 
+Latest REA skills (github.com/morluto/rea — reverse-engineer-anything and
+friends) install the same way, straight from the repo's main branch:
+
+```powershell
+.venv\Scripts\python scripts\fetch_skills.py                # core REA skill
+.venv\Scripts\python scripts\fetch_skills.py --all          # all REA skills
+.venv\Scripts\python scripts\fetch_skills.py --dest C:/Users/<you>/.claude/skills
+```
+
+Re-run any time to refresh to the newest version (idempotent).
+
 ## Step 3 — Verify the environment
 
 ```powershell
@@ -138,6 +149,10 @@ workflows:
 ```powershell
 Copy-Item -Recurse $REPO\skills\re-* $HOME\.config\opencode\skills\
 ```
+
+Optionally add the latest REA skills (reverse-engineer-anything) from
+github.com/morluto/rea — Step 2's `fetch_skills.py` installs them into any
+destination directory.
 
 ## Step 6 — Smoke test (proves the IDE will never hang)
 

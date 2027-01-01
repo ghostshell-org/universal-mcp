@@ -1,6 +1,6 @@
 # TOOL_REFERENCE — generated from the live server
 
-Total tools: **88** (extensions: all)
+Total tools: **98** (extensions: all)
 
 > Regenerate: `python scripts/gen_tool_reference.py`
 
@@ -65,6 +65,19 @@ Total tools: **88** (extensions: all)
   - risk tier: safe
 
 
+## `crash_*` (2)
+
+- ### `crash_analyze`
+  One-shot crash triage: runs !analyze -v on a dump session (or opens the dump for you) and returns a STRUCTURED report — exception code, faulting module+RVA, symbol, failure bucket, stack frames. No wall-of-text parsing. Example: crash_analyze(path='C:/dumps/crash.dmp')
+  - params: **path**:?, **session_id**:?, **timeout_s**:number, **symbols**:boolean
+  - risk tier: safe
+
+- ### `crash_to_source`
+  Full crash->source pipeline in ONE call: opens the dump, runs !analyze -v, locates the faulting module, opens it in a static engine (IDA/Ghidra/r2), rebases the faulting RVA, decompiles the crashing function and lists its callers. Returns pseudocode + crash facts together. Example: crash_to_source(path='C:/dumps/crash.dmp') (or session_id from dbg_open_dump; module_path overrides auto-detection)
+  - params: **path**:?, **session_id**:?, **module_path**:?, **engine**:string, **keep_dump_session**:boolean, **symbols**:boolean
+  - risk tier: safe
+
+
 ## `db_*` (5)
 
 - ### `db_close`
@@ -84,7 +97,7 @@ Total tools: **88** (extensions: all)
 
 - ### `db_open`
   Open a binary for static analysis and return a session_id. engine=auto ranks IDA > Ghidra > r2 using env_doctor. Use this before any static_*/sym_*/type_* call. Example: db_open(path='C:/samples/a.exe')
-  - params: **path***:string, **engine**:string, **analyze**:boolean, **lease_owner**:?
+  - params: **path***:string, **engine**:string, **analyze**:boolean, **lease_owner**:?, **recall_symbols**:boolean
   - risk tier: mixed
 
 - ### `db_save`
@@ -93,7 +106,7 @@ Total tools: **88** (extensions: all)
   - risk tier: mixed
 
 
-## `dbg_*` (11)
+## `dbg_*` (12)
 
 - ### `dbg_attach`
   Attach to a running process by pid or name.
@@ -118,6 +131,11 @@ Total tools: **88** (extensions: all)
 - ### `dbg_list`
   List debug sessions, or pass session_id for full state of one session.
   - params: **session_id**:?
+  - risk tier: mutate-target
+
+- ### `dbg_open_dump`
+  Open a crash dump (.dmp/.mdmp) in a CDB session (windbg backend). Returns a normal debug session_id: bp/reg/mem/stack tools work on the frozen memory image. Pair with crash_analyze or crash_to_source. Example: dbg_open_dump(path='C:/dumps/crash.dmp')
+  - params: **path***:string, **symbols**:boolean
   - risk tier: mutate-target
 
 - ### `dbg_pause`
@@ -151,6 +169,14 @@ Total tools: **88** (extensions: all)
   - risk tier: mutate-target
 
 
+## `devirt_*` (1)
+
+- ### `devirt_auto`
+  Identify the protector, pick the right devirtualization tool from the curated set (NoVmp/vmpdump for VMProtect, themida-unmutate for Themida/CV, OldRod/unlicense for .NET VMs), check its readiness, run it if possible, and always return the exact command + full playbook. Agent-friendly: every outcome includes next_actions. Example: devirt_auto(path='C:/t.exe')
+  - params: **path***:string, **tool**:string, **run**:boolean
+  - risk tier: safe
+
+
 ## `dump_*` (1)
 
 - ### `dump_process`
@@ -180,8 +206,8 @@ Total tools: **88** (extensions: all)
 ## `env_*` (1)
 
 - ### `env_doctor`
-  Scan the host for IDA/Ghidra/r2/debuggers/Frida and the local RE toolchain, return versions as JSON and regenerate CAPABILITIES.md. Run this first on a new machine, or when a tool reports ENGINE_MISSING.
-  - params: **write_capabilities**:boolean
+  Scan the host for IDA/Ghidra/r2/debuggers/Frida and the local RE toolchain, return versions as JSON and regenerate CAPABILITIES.md. Never blocks: returns the cached report instantly; a rescan runs in the background (first call right after startup may return scanning=true — just call it again). force=true triggers a fresh scan, still non-blocking. Run this first on a new machine, or when a tool reports ENGINE_MISSING.
+  - params: **write_capabilities**:boolean, **force**:boolean
   - risk tier: safe
 
 
@@ -201,7 +227,7 @@ Total tools: **88** (extensions: all)
   - risk tier: safe
 
 
-## `frida_*` (6)
+## `frida_*` (5)
 
 - ### `frida_attach`
   Attach Frida to a running process by pid or name.
@@ -215,12 +241,7 @@ Total tools: **88** (extensions: all)
 
 - ### `frida_hook`
   Hook a native function and stream args/return values as events. Give module+symbol ('kernel32.dll','CreateFileW') or an absolute address. Example: frida_hook(session_id=..., module='crackme.exe', target='check_pw', nargs=1)
-  - params: **session_id***:string, **target***:string, **module**:?, **nargs**:integer, **name**:?
-  - risk tier: mutate-target
-
-- ### `frida_intercept_ret`
-  Intercept only the return value of a function (lightweight hook).
-  - params: **session_id***:string, **target***:string, **module**:?, **name**:?
+  - params: **session_id***:string, **target***:string, **module**:?, **nargs**:integer, **name**:?, **ret_only**:boolean
   - risk tier: mutate-target
 
 - ### `frida_spawn`
@@ -275,6 +296,14 @@ Total tools: **88** (extensions: all)
   - risk tier: mutate-db
 
 
+## `pivot_*` (1)
+
+- ### `pivot_to_static`
+  Cross-debugger pivot: take a RUNTIME address from a live debug session (any backend), map it to the main module's static image, open/reuse a static engine session on the same binary, decompile the containing function and list callers. The dynamic->static bridge. Example: pivot_to_static(session_id='dbg_1', address='0x7ff6abc123')
+  - params: **session_id***:string, **address***:?, **engine**:string
+  - risk tier: safe
+
+
 ## `proxy_*` (5)
 
 - ### `proxy_call`
@@ -300,6 +329,29 @@ Total tools: **88** (extensions: all)
 - ### `proxy_stop`
   Stop and dispose a proxied MCP server.
   - params: **name***:string
+  - risk tier: safe
+
+
+## `recording_*` (4)
+
+- ### `recording_export`
+  Export recorded tool calls as a Markdown report (default: whole history; filter by session_id). Writes to the artifacts dir unless out_path given.
+  - params: **session_id**:?, **out_path**:?
+  - risk tier: safe
+
+- ### `recording_search`
+  Full-text search over RECORDED tool calls (every call this server has served: tool name, args, outcome, timing). Find how a past session solved something. Example: recording_search(query='unpack oep')
+  - params: **query***:string, **tool**:?, **session_id**:?, **limit**:integer
+  - risk tier: safe
+
+- ### `recording_stats`
+  Recording statistics: total calls, failures, most-used tools, slowest tools. Useful for tuning an agent's workflow.
+  - params: —
+  - risk tier: safe
+
+- ### `recording_timeline`
+  Chronological timeline of recorded tool calls (optionally filtered to one session_id; page with after_id). Replay what an agent did.
+  - params: **session_id**:?, **limit**:integer, **after_id**:integer
   - risk tier: safe
 
 
@@ -431,11 +483,21 @@ Total tools: **88** (extensions: all)
   - risk tier: safe
 
 
-## `sym_*` (4)
+## `sym_*` (6)
 
 - ### `sym_comment`
   Set a comment at an address (mutates the DB). repeatable=true makes it a repeatable comment. Example: sym_comment(session_id=..., address='0x140001490', text='checks the password')
   - params: **session_id***:string, **address***:string, **text***:string, **repeatable**:boolean, **engine**:?
+  - risk tier: mutate-db
+
+- ### `sym_fetch`
+  Fetch the matching PDB from the Microsoft symbol server. Pass path= of the PE (GUID/age read from its debug directory) or module+guid+age explicitly. Saves into the symbols cache and returns the file path for IDA/Ghidra/x64dbg. Example: sym_fetch(path='C:/ntdll.dll')
+  - params: **path**:?, **module**:?, **guid**:?, **age**:?
+  - risk tier: mutate-db
+
+- ### `sym_generate`
+  Export a session's recovered knowledge (renamed functions) as DebugInfo Workbench evidence metadata (references/DebugInfoWorkbench) and print the exact DIW command to build a PDB companion the agent can hand to IDA/Ghidra/x64dbg. Example: sym_generate(session_id=...)
+  - params: **session_id***:string
   - risk tier: mutate-db
 
 - ### `sym_normalize`

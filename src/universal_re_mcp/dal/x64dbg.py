@@ -145,6 +145,10 @@ class X64dbgBackend(DebuggerBackend):
             return None
         return None
 
+    def main_module_base(self) -> int | None:
+        """Public runtime image base (used by pivot_to_static)."""
+        return self._main_module_base()
+
     def _rebase(self, addr: int) -> int:
         """Map a preferred (static) image address onto the ASLR-loaded module."""
         pref = self._pref_image_base()
