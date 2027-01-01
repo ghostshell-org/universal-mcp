@@ -17,7 +17,6 @@ def register(mcp: FastMCP, ctx: AppContext) -> None:
     def _rec():
         r = ctx.recorder
         if r is None:
-            from ..errors import fail
             raise RuntimeError("recorder unavailable (artifacts dir not writable)")
         return r
 

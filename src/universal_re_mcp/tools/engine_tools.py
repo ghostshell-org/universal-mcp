@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from ..context import AppContext
 from ..eal.capabilities import get_matrix
 from ..eal.cross import compare_decompilation, sync_symbols
-from ..eal.selector import pick, sniff
+from ..eal.selector import pick
 from ..errors import fail
 from .common import error
 

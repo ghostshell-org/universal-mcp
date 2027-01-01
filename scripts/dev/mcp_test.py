@@ -9,7 +9,7 @@ ARTIFACTS = REPO_ROOT / "artifacts"
 TOOLS_ROOT = REPO_ROOT.parent / "tools"
 GDB = _shutil.which("gdb") or str(TOOLS_ROOT / "_gdb" / "gdb.exe")
 
-import asyncio, json, os, sys
+import asyncio, json, os
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 

@@ -11,7 +11,7 @@ from typing import Any
 from ..artifacts import SessionArtifacts, new_session_id
 from ..config import Config
 from ..errors import UrmError
-from .protocol import DebugEvent, DebuggerBackend, SessionState, TargetState
+from .protocol import DebugEvent, DebuggerBackend
 
 
 BACKEND_RANK = {"gdb": 1, "gdbserver": 2, "x64dbg": 3, "windbg": 4, "frida": 5, "ida-native": 6}

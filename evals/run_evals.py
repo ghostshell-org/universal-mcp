@@ -45,27 +45,26 @@ async def run_scenario(path: Path) -> dict:
              "JAVA_HOME": os.environ.get("JAVA_HOME", "")})
     t0 = time.time()
     try:
-        async with stdio_client(params) as (r, w):
-            async with ClientSession(r, w) as s:
-                await s.initialize()
-                for call in calls:
-                    tool = call["tool"]
-                    args = dict(call.get("args", {}))
-                    for k, v in args.items():
-                        if isinstance(v, str):
-                            args[k] = v.replace("${FIXTURES}", str(FIXTURES))
-                            if sid:
-                                args[k] = args[k].replace("${SID}", sid)
-                    res = await s.call_tool(tool, args)
-                    text = res.content[0].text if res.content else "{}"
-                    tokens += len(text) // 4  # rough token estimate
-                    data = json.loads(text)
-                    if tool in ("db_open", "dbg_start", "frida_spawn", "unpack_run") and data.get("session_id"):
-                        sid = data["session_id"]
-                    ok = data.get("ok", False)
-                    results.append({"tool": tool, "ok": ok})
-                    if "stops_at" in sc and not ok:
-                        break
+        async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+            await s.initialize()
+            for call in calls:
+                tool = call["tool"]
+                args = dict(call.get("args", {}))
+                for k, v in args.items():
+                    if isinstance(v, str):
+                        args[k] = v.replace("${FIXTURES}", str(FIXTURES))
+                        if sid:
+                            args[k] = args[k].replace("${SID}", sid)
+                res = await s.call_tool(tool, args)
+                text = res.content[0].text if res.content else "{}"
+                tokens += len(text) // 4  # rough token estimate
+                data = json.loads(text)
+                if tool in ("db_open", "dbg_start", "frida_spawn", "unpack_run") and data.get("session_id"):
+                    sid = data["session_id"]
+                ok = data.get("ok", False)
+                results.append({"tool": tool, "ok": ok})
+                if "stops_at" in sc and not ok:
+                    break
     except Exception as exc:
         return {"name": name, "pass": False, "error": str(exc)[:300],
                 "steps": results, "tokens": tokens}

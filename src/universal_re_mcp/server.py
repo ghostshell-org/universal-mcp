@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
-from typing import Any
 
 # make `python server.py` work from a source checkout
 if __package__ in (None, ""):
@@ -22,7 +20,7 @@ if __package__ in (None, ""):
 
 from mcp.server.fastmcp import FastMCP
 
-from .config import EXTENSIONS, load_config
+from .config import load_config
 from .context import AppContext
 from .doctor import scan, write_capabilities_md
 

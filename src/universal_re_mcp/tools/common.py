@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from ..context import AppContext
-from ..errors import UrmError, fail
+from ..errors import fail
 from ..session import DbSession
 
 

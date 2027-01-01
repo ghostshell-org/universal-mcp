@@ -8,7 +8,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..errors import UrmError
 from .protocol import (
     AnalysisEngine,
     EngineCapability,

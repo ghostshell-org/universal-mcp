@@ -55,7 +55,7 @@ class R2Engine(AnalysisEngine):
         p = shutil.which("radare2") or shutil.which("r2")
         if p:
             return p
-        default_root = Path(__file__).resolve().parents[3]  # repo parent (tools/ sibling)
+        default_root = Path(__file__).resolve().parents[4]  # repo parent (tools/ sibling)
         re_root = os.environ.get("RE_ROOT") or str(default_root)
         cand = Path(re_root) / "tools" / "disassemblers" / "radare2" / "bin" / "radare2.exe"
         if cand.exists():

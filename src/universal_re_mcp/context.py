@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .artifacts import AuditLog
 from .config import Config
 from .doctor import scan, write_capabilities_md
 from .session import SessionManager

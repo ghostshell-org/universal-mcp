@@ -385,7 +385,6 @@ def op_structs(args: dict) -> dict:
 
 def op_rename(args: dict) -> dict:
     import ida_name
-    import ida_funcs
 
     ea = _int_target(args["target"])
     new = args["new_name"]
@@ -471,9 +470,7 @@ def op_resolve(args: dict) -> dict:
 
 def op_segments(args: dict) -> dict:
     import idautils
-    import idc
     import ida_segment
-    import ida_bytes
 
     items = []
     for s in idautils.Segments():

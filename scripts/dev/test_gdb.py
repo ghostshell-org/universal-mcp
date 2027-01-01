@@ -9,7 +9,7 @@ ARTIFACTS = REPO_ROOT / "artifacts"
 TOOLS_ROOT = REPO_ROOT.parent / "tools"
 GDB = _shutil.which("gdb") or str(TOOLS_ROOT / "_gdb" / "gdb.exe")
 
-import sys, time, json
+import sys, json
 sys.path.insert(0, str(REPO_SRC))
 from universal_re_mcp.dal.gdb_mi import GdbMiBackend
 b = GdbMiBackend(str(ARTIFACTS), str(GDB))

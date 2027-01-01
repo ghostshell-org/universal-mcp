@@ -11,7 +11,7 @@ from typing import Any
 from .artifacts import AuditLog, SessionArtifacts, new_session_id
 from .config import Config
 from .errors import UrmError
-from .eal.protocol import AnalysisEngine, EngineInfo, parse_target
+from .eal.protocol import AnalysisEngine, EngineInfo
 
 
 ENGINE_RANK = {"ida": 1, "ghidra": 2, "r2": 3, "ghidra-gui": 4}

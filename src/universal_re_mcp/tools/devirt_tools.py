@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
 from ..context import AppContext
-from ..errors import fail
 from .anti_tools import _run_tool, detect_protector
 
 # protector family -> candidate tools (reference dirs under references/)
