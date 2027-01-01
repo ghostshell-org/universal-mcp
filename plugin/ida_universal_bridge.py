@@ -170,8 +170,6 @@ def op_step(mode: str = "into"):
 
 
 def op_regs():
-    import ida_dbg
-    import ida_idd
     out = {}
     # generic: use dbg registers via ida_idd
     for i in range(16):
@@ -187,7 +185,6 @@ def op_mem_read(ea: int, size: int):
 
 def op_appcall(ea: int, args: list | None = None, timeout_ms: int = 5000):
     import ida_idd
-    import ida_dbg
     # ida_idd.appcall is available when the debugger is active
     try:
         fn = ida_idd.appcall.proto(ea)

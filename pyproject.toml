@@ -33,3 +33,31 @@ packages = ["src/universal_re_mcp"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [
+    "vendor",
+    "references",
+    "artifacts",
+    "fixtures",
+    ".universal-re-mcp",
+    "work",
+]
+
+[tool.ruff.lint]
+# correctness-only contract: the codebase deliberately uses broad excepts
+# (server/tool boundaries must never crash), inline imports and one-liners
+# in dev scripts — style rules (BLE/S110/E402/E701/E702) stay off.
+select = [
+    "E9",    # runtime/syntax errors
+    "F401",  # unused imports
+    "F525",  # f-string missing placeholders
+    "F63",   # invalid string comparisons
+    "F7",    # syntax error in forward annotation
+    "F82",   # undefined name
+    "F811",  # redefinition of unused name
+    "F823",  # local variable referenced before assignment
+    "W605",  # invalid escape sequence
+]
