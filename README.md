@@ -4,7 +4,7 @@
 
 **One agent-first MCP server for all reverse engineering.**
 
-IDA Pro · Ghidra · radare2 · GDB · x64dbg · WinDbg/CDB · Frida — plus
+IDA Pro · Ghidra · radare2 · GDB · x64dbg · WinDbg/CDB · Kestrel/Frida — plus
 unpacking, devirtualization, crash triage and the whole local RE toolchain,
 behind one non-blocking tool namespace built for AI agents.
 
@@ -48,7 +48,7 @@ N configs, N handshakes and no shared session/symbol state. This project is
 | Area | Highlights |
 |---|---|
 | **Static engines (EAL)** | IDA Pro 9 (idalib workers, Hex-Rays), Ghidra (PyGhidra + persistent analyzed-project cache), radare2 — one neutral surface, capability matrix, cross-engine `compare_decompilation` / `sync_symbols` |
-| **Debuggers (DAL)** | GDB/MI, x64dbg (automate ZMQ + ScyllaHide anti-anti-debug), WinDbg/CDB incl. crash dumps, Frida 17, IDA GUI bridge plugin |
+| **Debuggers (DAL)** | GDB/MI, x64dbg (automate ZMQ + ScyllaHide anti-anti-debug), WinDbg/CDB incl. crash dumps, **Kestrel** (hardened rebranded Frida fork — auto-preferred, stealth IAT hooks) with stock-frida fallback, IDA GUI bridge plugin |
 | **Crash triage** | `dbg_open_dump`, `crash_analyze` (structured `!analyze -v`), `crash_to_source` (dump → decompiled faulting function + callers) |
 | **Anti-analysis & unpacking** | protector YARA detection (VMProtect/Themida/CV/Enigma/PELock/EXECryptor/ASProtect/UPX/MPRESS), `anti_bypass` (PEB hardening, NtQueryInformationProcess, timing freeze), `unpack_run` OEP trace, `unpack_dump`, PE-sieve / hollows_hunter |
 | **Devirtualization** | `devirt_auto` picks & runs the right tool per protector (NoVmp/VTIL, vmpdump, themida-unmutate, OldRod, unlicense) — cloned on demand |

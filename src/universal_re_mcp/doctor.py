@@ -215,14 +215,23 @@ def scan(cfg: Config) -> dict[str, Any]:
     t.notes.append(f"gdbserver: {tp.gdbserver or 'missing'}")
     tools.append(t)
 
-    # ------------------------------------------------------------- Frida
-    t = ToolStatus("frida", "Frida", "instrumentation", False, None,
-                   install_hint="pip install frida frida-tools")
+    # -------------------------------------------------- Frida / Kestrel
+    # Kestrel (ghostshell-org) is the preferred engine: hardened, rebranded
+    # Frida fork, API-identical — stealthier against anti-instrumentation.
+    t = ToolStatus("frida", "Frida / Kestrel (instrumentation)", "instrumentation",
+                   False, None,
+                   install_hint="python scripts/fetch_tools.py --tools kestrel "
+                                "(hardened fork; or pip install frida frida-tools)")
     try:
-        import frida
+        from .dal.instr import load_instrumentation
+        mod, engine = load_instrumentation()
         t.found = True
-        t.version = getattr(frida, "__version__", None) or "?"
-        t.path = getattr(frida, "__file__", None)
+        t.version = f"{engine} {getattr(mod, '__version__', '?')}"
+        t.path = getattr(mod, "__file__", None)
+        t.notes.append(f"engine: {engine}"
+                       + (" (hardened frida fork — stealth hooks available)"
+                          if engine == "kestrel" else " (stock frida; kestrel recommended: "
+                          "fetch_tools.py --tools kestrel)"))
     except Exception:
         pass
     tools.append(t)

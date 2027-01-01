@@ -66,7 +66,15 @@ through `fetch_tools.py` (winget / official direct links):
 ```powershell
 .venv\Scripts\python scripts\fetch_tools.py --tools windbg,jdk21,msys2-gdb     # winget
 .venv\Scripts\python scripts\fetch_tools.py --tools pestudio,resource-hacker   # direct zips
+.venv\Scripts\python scripts\fetch_tools.py --tools kestrel                    # hardened frida fork
 ```
+
+**Kestrel** (github.com/ghostshell-org/kestrel) is the PREFERRED dynamic-
+instrumentation engine: a hardened, fully rebranded Frida fork (no
+frida-identifiable names/symbols/strings, stealth IAT hooks) that is
+API-identical to frida. The fetcher installs the python package + agent
+binaries into the venv and the server uses it automatically (falls back to
+stock frida only if kestrel is absent).
 
 - **WinDbg** (winget `Microsoft.WinDbg`): after install set `URM_CDB` to the
   `cdbX64.exe` under `%LOCALAPPDATA%\Microsoft\WindowsApps\Microsoft.WinDbg_*\`

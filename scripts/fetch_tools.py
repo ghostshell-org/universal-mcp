@@ -162,6 +162,13 @@ CATALOG: dict[str, dict] = {
         "dest": "android/apktool", "marker": "apktool.jar", "raw_exe": "apktool.jar",
         "post": "apktool", "hint": "https://apktool.org/ (releases ship the jar; needs Java)",
     },
+    "kestrel": {
+        "repo": "ghostshell-org/kestrel", "asset": ("kestrel-windows-x64",),
+        "dest": "runtimes/kestrel", "marker": "python/kestrel/__init__.py",
+        "post": "kestrel",
+        "hint": "https://github.com/ghostshell-org/kestrel (hardened rebranded "
+                "Frida fork; preferred instrumentation engine)",
+    },
     # --- NOT on GitHub, but installable via other official routes ---
     "resource-hacker": {
         "direct": "http://www.angusj.com/resourcehacker/resource_hacker.zip",
@@ -315,6 +322,43 @@ def _post_x64dbg_automate(tools_root: Path) -> str:
     return f"installed {n} files into {plugs}"
 
 
+def _post_kestrel(tools_root: Path) -> str:
+    """Install the kestrel python package (+agent/helper binaries) into the
+    RUNNING interpreter's site-packages, so `import kestrel` works in the
+    MCP venv. Keep the zip extract under tools/runtimes/kestrel as source of
+    truth; re-running refreshes the copy."""
+    import sysconfig
+    src = tools_root / "runtimes" / "kestrel"
+    sp = Path(sysconfig.get_paths()["purelib"])
+    pkg_src = src / "python" / "kestrel"
+    if not pkg_src.is_dir():
+        return "python/kestrel package not found in extract"
+    dst = sp / "kestrel"
+    if dst.exists():
+        shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(pkg_src, dst,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    # agent/helper binaries: keep them beside the package so the runtime
+    # resolves them, and also leave a copy in the tools tree
+    bin_dst = dst / "bin"
+    if bin_dst.exists():
+        shutil.rmtree(bin_dst, ignore_errors=True)
+    if (src / "bin").is_dir():
+        shutil.copytree(src / "bin", bin_dst)
+    # quick import self-check
+    try:
+        import subprocess
+        r = subprocess.run([sys.executable, "-c",
+                            "import kestrel; print(kestrel.__version__)"],
+                           capture_output=True, text=True, timeout=60)
+        ver = (r.stdout or "").strip() or "?"
+        ok = r.returncode == 0
+    except Exception:
+        ver, ok = "?", False
+    check = ("OK " + ver) if ok else "FAILED — see README in tools/runtimes/kestrel"
+    return f"installed into {dst} (import check: {check})"
+
+
 def _install_winget(key: str, entry: dict, results: dict) -> None:
     """winget-routed install (WinDbg / JDK21 / MSYS2-GDB): not on GitHub,
     but fully automatable via the official winget package repo."""
@@ -376,6 +420,10 @@ def _run_post(key: str, entry: dict, tools_root: Path, results: dict) -> None:
             bat.write_text('@java -jar "%~dp0apktool\\apktool.jar" %*\r\n',
                            encoding="ascii")
             _log(f"[{key}] wrapper ready: {bat} (requires Java on PATH)")
+        elif entry.get("post") == "kestrel":
+            note = _post_kestrel(tools_root)
+            results[key]["note"] = note
+            _log(f"[{key}] {note}")
     except Exception as exc:
         _log(f"[{key}] post-step failed: {exc}")
 

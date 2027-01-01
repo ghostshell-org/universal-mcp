@@ -49,7 +49,8 @@ class DebuggerManager:
             p = self.cfg.paths
             frida_ok = False
             try:
-                import frida  # noqa: F401
+                from .instr import load_instrumentation
+                load_instrumentation()  # noqa: F401 — kestrel preferred, frida fallback
                 frida_ok = True
             except Exception:
                 pass

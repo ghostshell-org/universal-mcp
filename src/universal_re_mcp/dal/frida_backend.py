@@ -85,6 +85,7 @@ class FridaBackend(DebuggerBackend):
     def __init__(self, artifacts_dir: str | Path, timeout: float = 30):
         super().__init__(artifacts_dir)
         self.timeout = timeout
+        self.engine_name = "frida"
         self._frida = None
         self._device = None
         self._session = None
@@ -95,12 +96,16 @@ class FridaBackend(DebuggerBackend):
     def _fr(self):
         if self._frida is None:
             try:
-                import frida
+                from .instr import load_instrumentation
+                mod, engine = load_instrumentation()
             except Exception as exc:
-                raise UrmError("BACKEND_MISSING", f"frida python bindings missing: {exc}",
-                               "pip install frida frida-tools")
-            self._frida = frida
-            self._device = frida.get_local_device()
+                raise UrmError("BACKEND_MISSING",
+                               f"frida/kestrel python bindings missing: {exc}",
+                               "python scripts/fetch_tools.py --tools kestrel "
+                               "(or pip install frida frida-tools)")
+            self._frida = mod
+            self.engine_name = engine
+            self._device = mod.get_local_device()
         return self._frida
 
     def _load_base(self) -> None:
@@ -298,9 +303,21 @@ class FridaBackend(DebuggerBackend):
         return st
 
     def close(self) -> None:
+        # Replace message handlers with no-ops BEFORE detaching so the engine
+        # never invokes a dead callback during/after teardown (seen on
+        # kestrel at interpreter shutdown). Do NOT call script.unload() — it
+        # can deadlock the runtime; detach alone tears the scripts down.
+        for sc in [self._script, *self._scripts.values()]:
+            try:
+                if sc is not None:
+                    sc.on("message", lambda message, data: None)
+            except Exception:
+                pass
         try:
             if self._session:
                 self._session.detach()
         except Exception:
             pass
+        self._script = None
+        self._scripts.clear()
         self._session = None
