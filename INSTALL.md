@@ -57,10 +57,28 @@ Commercial / license-required tools — **do not download, just detect**:
 | Tool | How the agent should check | If missing |
 |---|---|---|
 | IDA Pro 9.x | `Test-Path 'C:\Program Files\IDA Professional*'` | ask the user; then `pip install <ida>\idalib\python\idapro-*.whl` + `python <ida>\idalib\python\py-activate-idalib.py` into the venv |
-| Ghidra | `GHIDRA_INSTALL_DIR` env or `tools\disassemblers\ghidra` | `fetch_tools.py --tools ghidra` + JDK 21 (`winget install -e --id EclipseAdoptium.Temurin.21.JDK`) |
+| Ghidra | `GHIDRA_INSTALL_DIR` env or `tools\disassemblers\ghidra` | `fetch_tools.py --tools ghidra` + JDK 21 (`fetch_tools.py --tools jdk21`) |
 | x64dbg | fetched by the script above | plugin + ScyllaHide are wired automatically |
-| GDB (mingw) | `gdb --version` | `winget install -e --id MSYS2.MSYS2` then `pacman -S mingw-w64-ucrt-x86_64-gdb` and add `usr\bin` to PATH |
-| WinDbg/CDB | `winget list Microsoft.WinDbg` | `winget install -e --id Microsoft.WinDbg` and set `URM_CDB` to the `cdbX64.exe` under `%LOCALAPPDATA%\Microsoft\WindowsApps\Microsoft.WinDbg_*\` |
+
+Tools that are **not on GitHub but still fully automatable** — all routed
+through `fetch_tools.py` (winget / official direct links):
+
+```powershell
+.venv\Scripts\python scripts\fetch_tools.py --tools windbg,jdk21,msys2-gdb     # winget
+.venv\Scripts\python scripts\fetch_tools.py --tools pestudio,resource-hacker   # direct zips
+```
+
+- **WinDbg** (winget `Microsoft.WinDbg`): after install set `URM_CDB` to the
+  `cdbX64.exe` under `%LOCALAPPDATA%\Microsoft\WindowsApps\Microsoft.WinDbg_*\`
+- **JDK 21** (winget `EclipseAdoptium.Temurin.21.JDK`): set `JAVA_HOME` to the
+  install dir (needed by Ghidra/jadx/apktool)
+- **GDB** (winget `MSYS2.MSYS2` + auto `pacman -S mingw-w64-ucrt-x86_64-gdb`):
+  add `C:\msys64\ucrt64\bin` to PATH
+- **pestudio** (direct from winitor.com "current" link) and
+  **Resource Hacker** (direct from angusj.com) — optional GUI helpers, not
+  required by any MCP tool
+
+Only IDA Pro remains a true manual step (commercial license — ask the user).
 
 Reference repos (devirtualization, anti-analysis, devirt_auto targets) are
 cloned on demand — never bundle them:

@@ -106,7 +106,8 @@ CATALOG: dict[str, dict] = {
     "jadx": {
         "repo": "skylot/jadx", "asset": (".zip", "-no-jre.zip"),
         "dest": "android/jadx", "marker": "bin/jadx.bat",
-        "flatten": "jadx-*", "hint": "https://github.com/skylot/jadx/releases (needs Java)",
+        "flatten": "jadx-*", "post": "jadx",
+        "hint": "https://github.com/skylot/jadx/releases (needs Java)",
     },
     "ghidra": {
         "repo": "NationalSecurityAgency/ghidra", "asset": ("Ghidra_", "_PUBLIC_"),
@@ -158,21 +159,40 @@ CATALOG: dict[str, dict] = {
     },
     "apktool": {
         "repo": "iBotPeaches/Apktool", "asset": (".jar",),
-        "dest": "android/apktool", "marker": "apktool.bat", "raw_exe": "apktool.jar",
+        "dest": "android/apktool", "marker": "apktool.jar", "raw_exe": "apktool.jar",
         "post": "apktool", "hint": "https://apktool.org/ (releases ship the jar; needs Java)",
     },
-    # --- NOT on GitHub: manual downloads only (no stable public release URL) ---
-    "pestudio": {
-        "manual": "https://www.winitor.com/download (free tier; proprietary, not redistributable "
-                  "via GitHub) -> unzip into tools/file-format/pestudio",
-        "dest": "file-format/pestudio", "marker": "pestudio.exe",
-        "hint": "https://www.winitor.com/download",
-    },
+    # --- NOT on GitHub, but installable via other official routes ---
     "resource-hacker": {
-        "manual": "http://www.angusj.com/resourcehacker/ (freeware, not on GitHub) -> unzip into "
-                  "tools/file-format/resource-hacker",
+        "direct": "http://www.angusj.com/resourcehacker/resource_hacker.zip",
         "dest": "file-format/resource-hacker", "marker": "ResourceHacker.exe",
-        "hint": "http://www.angusj.com/resourcehacker/",
+        "hint": "http://www.angusj.com/resourcehacker/ (freeware; stable direct zip)",
+    },
+    "pestudio": {
+        "direct": "https://www.winitor.com/tools/pestudio/current/pestudio.zip",
+        "dest": "file-format/pestudio", "marker": "pestudio.exe",
+        "hint": "https://www.winitor.com/download (free tier; 'current' direct link)",
+    },
+    "windbg": {
+        "winget": "Microsoft.WinDbg",
+        "dest": "_winget", "marker": "__never__",
+        "env_hint": "after install, set URM_CDB to %LOCALAPPDATA%\\Microsoft\\WindowsApps\\"
+                    "Microsoft.WinDbg_*\\cdbX64.exe",
+        "hint": "winget install -e --id Microsoft.WinDbg",
+    },
+    "jdk21": {
+        "winget": "EclipseAdoptium.Temurin.21.JDK",
+        "dest": "_winget", "marker": "__never__",
+        "env_hint": "after install, set JAVA_HOME to the JDK dir "
+                    "(C:\\Program Files\\Eclipse Adoptium\\jdk-21...)",
+        "hint": "winget install -e --id EclipseAdoptium.Temurin.21.JDK",
+    },
+    "msys2-gdb": {
+        "winget": "MSYS2.MSYS2",
+        "dest": "_winget", "marker": "__never__",
+        "pacman": "pacman -S --noconfirm mingw-w64-ucrt-x86_64-gdb",
+        "env_hint": "after pacman, add C:\\msys64\\ucrt64\\bin to PATH (gdb.exe)",
+        "hint": "winget MSYS2 + pacman mingw-w64-ucrt-x86_64-gdb",
     },
 }
 
@@ -295,6 +315,44 @@ def _post_x64dbg_automate(tools_root: Path) -> str:
     return f"installed {n} files into {plugs}"
 
 
+def _install_winget(key: str, entry: dict, results: dict) -> None:
+    """winget-routed install (WinDbg / JDK21 / MSYS2-GDB): not on GitHub,
+    but fully automatable via the official winget package repo."""
+    pkg = entry["winget"]
+    try:
+        r = subprocess.run(["winget", "list", "--id", pkg, "-e"],
+                           capture_output=True, text=True, timeout=90)
+        already = pkg.lower() in (r.stdout or "").lower()
+    except Exception:
+        already = False
+    if already:
+        results[key] = {"status": "found", "note": f"winget: {pkg} already installed"}
+        _log(f"[{key}] already installed (winget {pkg})")
+    else:
+        _log(f"[{key}] installing via winget: {pkg} ...")
+        r = subprocess.run(
+            ["winget", "install", "-e", "--id", pkg,
+             "--accept-source-agreements", "--accept-package-agreements"],
+            capture_output=True, text=True, timeout=1800)
+        ok = r.returncode == 0
+        results[key] = {"status": "installed" if ok else "failed",
+                        "rc": r.returncode,
+                        "output": ((r.stdout or "") + (r.stderr or ""))[-500:]}
+        _log(f"[{key}] winget install rc={r.returncode}")
+    note = entry.get("env_hint") or ""
+    if entry.get("pacman") and results[key]["status"] == "installed":
+        # msys2: install the gdb package inside the fresh MSYS2 shell
+        try:
+            subprocess.run([r"C:\msys64\usr\bin\bash.exe", "-lc", entry["pacman"]],
+                           capture_output=True, text=True, timeout=900)
+            note += " | ran: " + entry["pacman"]
+        except Exception as exc:
+            note += f" | run manually: {entry['pacman']} ({exc})"
+    if note:
+        results[key]["note"] = note
+        _log(f"[{key}] NEXT: {note}")
+
+
 def _run_post(key: str, entry: dict, tools_root: Path, results: dict) -> None:
     """Idempotent post-install wiring steps."""
     try:
@@ -306,11 +364,17 @@ def _run_post(key: str, entry: dict, tools_root: Path, results: dict) -> None:
             note = _post_x64dbg_automate(tools_root)
             results[key]["note"] = note
             _log(f"[{key}] {note}")
+        elif entry.get("post") == "jadx":
+            # wrapper at the category root (tools/android/jadx.bat) — the
+            # layout the server's path detection expects
+            bat = tools_root / "android" / "jadx.bat"
+            bat.write_text('@call "%~dp0jadx\\bin\\jadx.bat" %*\r\n',
+                           encoding="ascii")
+            _log(f"[{key}] wrapper ready: {bat} (requires Java on PATH)")
         elif entry.get("post") == "apktool":
-            bat = tools_root / entry["dest"] / "apktool.bat"
-            if not bat.exists():
-                bat.write_text('@echo off\r\njava -jar "%~dp0apktool.jar" %*\r\n',
-                               encoding="ascii")
+            bat = tools_root / "android" / "apktool.bat"
+            bat.write_text('@java -jar "%~dp0apktool\\apktool.jar" %*\r\n',
+                           encoding="ascii")
             _log(f"[{key}] wrapper ready: {bat} (requires Java on PATH)")
     except Exception as exc:
         _log(f"[{key}] post-step failed: {exc}")
@@ -347,6 +411,9 @@ def main() -> int:
             _log(f"[{key}] UNKNOWN — run with --list")
             continue
         try:
+            if entry.get("winget"):
+                _install_winget(key, entry, results)
+                continue
             found = _already_installed(tools_root, entry)
             if found:
                 results[key] = {"status": "found", "path": found}

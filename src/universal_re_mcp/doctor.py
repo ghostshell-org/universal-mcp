@@ -310,12 +310,14 @@ def scan(cfg: Config) -> dict[str, Any]:
     add_path("pe-bear", "PE-bear", tp.pebear, "file-format")
     add_path("cyberchef", "CyberChef (offline web app)", tp.cyberchef, "toolchain")
     add_path("jadx-headless-mcp", "jadx-headless-mcp jar", tp.jadx_mcp, "android")
-    add_path("pestudio", "pestudio (MANUAL: winitor.com)",
+    add_path("pestudio", "pestudio",
              manual_path("tools", "file-format", "pestudio", "pestudio.exe"),
-             "file-format", hint="https://www.winitor.com/download (not on GitHub)")
-    add_path("resource-hacker", "Resource Hacker (MANUAL: angusj.com)",
+             "file-format", hint="python scripts/fetch_tools.py --tools pestudio "
+                                 "(direct from winitor.com)")
+    add_path("resource-hacker", "Resource Hacker",
              manual_path("tools", "file-format", "resource-hacker", "ResourceHacker.exe"),
-             "toolchain", hint="http://www.angusj.com/resourcehacker/ (not on GitHub)")
+             "toolchain", hint="python scripts/fetch_tools.py --tools resource-hacker "
+                               "(direct from angusj.com)")
 
     # anti-analysis / unpacking
     t = ToolStatus("scyllahide", "ScyllaHide (anti-anti-debug)", "anti-analysis",
