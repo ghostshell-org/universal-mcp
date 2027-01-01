@@ -81,6 +81,13 @@ friends) install the same way, straight from the repo's main branch:
 
 Re-run any time to refresh to the newest version (idempotent).
 
+Audit the full bootstrap matrix any time (every tool the MCP uses → its
+fetch/pip/manual route):
+
+```powershell
+.venv\Scripts\python scripts\check_coverage.py
+```
+
 ## Step 3 — Verify the environment
 
 ```powershell

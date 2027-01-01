@@ -52,7 +52,7 @@ CATALOG: dict[str, dict] = {
         "flatten": "upx-*-win64", "hint": "https://upx.github.io/",
     },
     "diec": {
-        "repo": "horsicq/DIE-engine", "asset": ("die_win64_portable", "die_win64_minimal"),
+        "repo": "horsicq/DIE-engine", "asset": ("die_win64_portable", "die_win64_"),
         "dest": "file-format/die", "marker": "diec.exe",
         "flatten": None, "hint": "https://github.com/horsicq/DIE-engine/releases",
     },
@@ -93,8 +93,15 @@ CATALOG: dict[str, dict] = {
     },
     "scyllahide": {
         "repo": "x64dbg/ScyllaHide", "asset": (".zip",),
-        "dest": "anti-analysis/scyllahide", "marker": "x64/HookLibraryx64.dll",
+        "dest": "anti-analysis/scyllahide", "marker": "HookLibraryx64.dll",
         "post": "scyllahide", "hint": "https://github.com/x64dbg/ScyllaHide/releases",
+    },
+    "x64dbg-automate": {
+        "repo": "dariushoule/x64dbg-automate", "asset": ("release64",),
+        "dest": "anti-analysis/x64dbg-automate", "marker": "x64dbg-automate.dp64",
+        "post": "x64dbg-automate",
+        "hint": "https://github.com/dariushoule/x64dbg-automate (plugin; pair with the "
+                "pip package: pip install x64dbg-automate)",
     },
     "jadx": {
         "repo": "skylot/jadx", "asset": (".zip", "-no-jre.zip"),
@@ -149,6 +156,11 @@ CATALOG: dict[str, dict] = {
         "raw_exe": "jadx-headless-mcp-all.jar",
         "hint": "https://github.com/1013503897/jadx-headless-mcp (headless jadx MCP; needs Java)",
     },
+    "apktool": {
+        "repo": "iBotPeaches/Apktool", "asset": (".jar",),
+        "dest": "android/apktool", "marker": "apktool.bat", "raw_exe": "apktool.jar",
+        "post": "apktool", "hint": "https://apktool.org/ (releases ship the jar; needs Java)",
+    },
     # --- NOT on GitHub: manual downloads only (no stable public release URL) ---
     "pestudio": {
         "manual": "https://www.winitor.com/download (free tier; proprietary, not redistributable "
@@ -165,11 +177,13 @@ CATALOG: dict[str, dict] = {
 }
 
 DEFAULT = ["r2", "upx", "diec", "capa", "floss", "pe-sieve",
-           "hollows-hunter", "strings64", "x64dbg", "scyllahide"]
+           "hollows-hunter", "strings64", "x64dbg", "scyllahide",
+           "x64dbg-automate"]
 
 ALIASES = {
     "yara-x": "yara", "die": "diec", "pesieve": "pe-sieve",
-    "scylla": "scyllahide", "jadx-mcp": "jadx-headless-mcp",
+    "scylla": "scyllahide", "automate": "x64dbg-automate",
+    "jadx-mcp": "jadx-headless-mcp",
     "pebear": "pe-bear", "hollows": "hollows-hunter", "x64": "x64dbg",
 }
 
@@ -199,7 +213,7 @@ def _latest_asset(repo: str, patterns: tuple[str, ...]) -> str | None:
     # second pass: substring match (stable ordering); skip dev artifacts
     for asset in data.get("assets", []):
         name = asset.get("name", "")
-        if "capi" in name.lower() or ".sbom" in name.lower():
+        if any(x in name.lower() for x in ("capi", ".sbom", "r2blob", "arm64")):
             continue
         if any(p.lower() in name.lower() for p in patterns):
             return asset["browser_download_url"]
@@ -250,13 +264,56 @@ def _post_scyllahide(tools_root: Path) -> str:
     """Wire ScyllaHide into the x64dbg plugins dir when x64dbg is present."""
     src = tools_root / "anti-analysis" / "scyllahide"
     plugs = tools_root / "debuggers" / "x64dbg" / "release" / "x64" / "plugins"
-    if not (src / "x64").exists() or not plugs.parent.exists():
-        return "extracted to anti-analysis/scyllahide (install into x64dbg manually)"
-    for name in ("HookLibraryx64.dll", "ScyllaHideX64Plugin.dp64", "scylla_hide.ini"):
-        f = src / "x64" / name
-        if f.exists():
-            shutil.copy2(f, plugs / name)
-    return f"installed into {plugs}"
+    # official zip layout: x64dbg/x64/plugins/*.dp64 (+ HookLibrary, ini)
+    cand = src / "x64dbg" / "x64" / "plugins"
+    if not cand.is_dir():
+        # older layouts shipped a flat x64/ or root-level files
+        cand = src / "x64" if (src / "x64").is_dir() else src
+    if not plugs.parent.exists():
+        return f"extracted to {src} (install into x64dbg manually: copy {cand}/* -> plugins)"
+    plugs.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for f in cand.iterdir():
+        if f.is_file():
+            shutil.copy2(f, plugs / f.name)
+            n += 1
+    return f"installed {n} files into {plugs}"
+
+
+def _post_x64dbg_automate(tools_root: Path) -> str:
+    """Copy the automate plugin + its libzmq dependency into x64dbg."""
+    src = tools_root / "anti-analysis" / "x64dbg-automate"
+    plugs = tools_root / "debuggers" / "x64dbg" / "release" / "x64" / "plugins"
+    if not plugs.parent.exists():
+        return f"extracted to {src} (x64dbg not fetched — copy Release/* into its plugins dir)"
+    plugs.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for f in src.rglob("*"):
+        if f.is_file() and (f.suffix.lower() in (".dp64", ".dll")):
+            shutil.copy2(f, plugs / f.name)
+            n += 1
+    return f"installed {n} files into {plugs}"
+
+
+def _run_post(key: str, entry: dict, tools_root: Path, results: dict) -> None:
+    """Idempotent post-install wiring steps."""
+    try:
+        if entry.get("post") == "scyllahide":
+            note = _post_scyllahide(tools_root)
+            results[key]["note"] = note
+            _log(f"[{key}] {note}")
+        elif entry.get("post") == "x64dbg-automate":
+            note = _post_x64dbg_automate(tools_root)
+            results[key]["note"] = note
+            _log(f"[{key}] {note}")
+        elif entry.get("post") == "apktool":
+            bat = tools_root / entry["dest"] / "apktool.bat"
+            if not bat.exists():
+                bat.write_text('@echo off\r\njava -jar "%~dp0apktool.jar" %*\r\n',
+                               encoding="ascii")
+            _log(f"[{key}] wrapper ready: {bat} (requires Java on PATH)")
+    except Exception as exc:
+        _log(f"[{key}] post-step failed: {exc}")
 
 
 def main() -> int:
@@ -294,6 +351,7 @@ def main() -> int:
             if found:
                 results[key] = {"status": "found", "path": found}
                 _log(f"[{key}] already installed: {found}")
+                _run_post(key, entry, tools_root, results)  # idempotent wiring
                 continue
             if entry.get("manual"):
                 results[key] = {"status": "manual", "hint": entry["manual"]}
@@ -325,10 +383,8 @@ def main() -> int:
                 results[key] = {"status": "installed", "path": str(dest / entry['marker'])}
                 _log(f"[{key}] installed -> {dest / entry['marker']}")
 
-            if entry.get("post") == "scyllahide":
-                note = _post_scyllahide(tools_root)
-                results[key]["note"] = note
-                _log(f"[{key}] {note}")
+            if entry.get("post"):
+                _run_post(key, entry, tools_root, results)
         except Exception as exc:
             results[key] = {"status": "failed", "error": str(exc), "hint": entry.get("hint")}
             _log(f"[{key}] FAILED: {exc} — hint: {entry.get('hint')}")
