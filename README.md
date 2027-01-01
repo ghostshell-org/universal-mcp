@@ -54,7 +54,7 @@ N configs, N handshakes and no shared session/symbol state. This project is
 | **Devirtualization** | `devirt_auto` picks & runs the right tool per protector (NoVmp/VTIL, vmpdump, themida-unmutate, OldRod, unlicense) — cloned on demand |
 | **Symbols** | cross-engine SQLite symbol memory, Microsoft symbol server fetch, DebugInfo Workbench evidence export |
 | **Recording** | every tool call → SQLite+FTS5: `recording_search` / `_timeline` / `_export` / `_stats` |
-| **Long tail** | capa, FLOSS, YARA-X, DIE, UPX, jadx, dnSpy, strings + proxy for any third-party MCP server |
+| **Long tail** | capa, FLOSS, YARA-X, DIE, UPX, jadx, apktool, dnSpy, Cutter, kuna, ImHex, PE-bear, CyberChef, VMPStatic, pe-sieve, hollows_hunter, strings64 + proxy for any third-party MCP server |
 
 Full tool catalog: [TOOL_REFERENCE.md](TOOL_REFERENCE.md) · workflow recipes:
 [AGENTS.md](AGENTS.md) · design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

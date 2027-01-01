@@ -15,6 +15,10 @@ from .anti_tools import _run_tool, detect_protector
 # protector family -> candidate tools (reference dirs under references/)
 TOOL_MAP: dict[str, list[dict[str, str]]] = {
     "vmprotect": [
+        {"name": "vmpstatic", "dir": "",
+         "cmd": "vmpstatic packed.exe unpacked.exe",
+         "note": "static VMProtect unpacker (recovers packed data/OEP/IAT; "
+                 "single exe — auto-runs when installed via fetch_tools.py)"},
         {"name": "NoVmp", "dir": "NoVmp",
          "cmd": "NoVmp.exe -t unpacked.exe",
          "note": "static devirt to VTIL; build with VS/LLVM first (see repo)"},
@@ -79,17 +83,31 @@ def register(mcp: FastMCP, ctx: AppContext) -> None:
             chosen = next((c for c in cands if c["name"].lower() == tool.lower()), cands[0])
             root = ctx.root
             rdir = root / "references" / chosen["dir"]
-            ready = _dir_ready(root, chosen["dir"])
+            ready = _dir_ready(root, chosen["dir"]) if chosen["dir"] else False
             result: dict[str, Any] = {
                 "ok": True, "path": str(Path(path).resolve()), "protector": protector,
                 "difficulty": det.get("difficulty"), "tool": chosen["name"],
                 "command": chosen["cmd"].replace("input", str(Path(path).resolve())),
-                "reference_dir": str(rdir), "cloned": ready,
+                "reference_dir": str(rdir) if chosen["dir"] else None,
+                "cloned": ready,
                 "note": chosen["note"], "ran": False,
             }
-            if run and ready:
-                # attempt an OldRod (.NET) run when the runtime is available
-                if chosen["name"] == "OldRod":
+            if run:
+                # vmpstatic: single exe on the local toolchain — auto-run it
+                if chosen["name"] == "vmpstatic":
+                    exe = ctx.cfg.paths.vmpstatic
+                    out = str(Path(path).with_suffix(".vmpstatic.exe"))
+                    if exe:
+                        rc, out_t = _run_tool([exe, path, out, "-v"], 600)
+                        result.update({"ran": True, "rc": rc, "output": out_t[-3000:],
+                                       "out_file": out,
+                                       "installed": True, "tool_path": exe})
+                    else:
+                        result.update({
+                            "ran": False,
+                            "note": result["note"] + " — NOT installed; "
+                                    "run scripts/fetch_tools.py --tools vmpstatic"})
+                elif chosen["name"] == "OldRod" and ready:
                     exe = next((rdir).rglob("OldRod*.exe"), None)
                     dll = next((rdir).rglob("OldRod.dll"), None)
                     out = str(Path(path).with_suffix(".devirt.exe"))
@@ -101,7 +119,7 @@ def register(mcp: FastMCP, ctx: AppContext) -> None:
                         rc, out_t = -1, "no built binary in the reference dir (build it or grab a release)"
                     result.update({"ran": True, "rc": rc, "output": out_t[-3000:], "out_file": out})
                 else:
-                    result["note"] += " (auto-run only implemented for OldRod; run the command yourself)"
+                    result["note"] += " (auto-run only implemented for vmpstatic/OldRod; run the command yourself)"
             result["next_actions"] = [
                 {"tool": "anti_bypass", "args": {"path": path}},
                 {"tool": "unpack_run", "args": {"path": path}},

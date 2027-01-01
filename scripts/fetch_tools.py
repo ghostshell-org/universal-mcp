@@ -67,9 +67,9 @@ CATALOG: dict[str, dict] = {
         "flatten": None, "hint": "https://github.com/mandiant/flare-floss/releases",
     },
     "yara": {
-        "repo": "VirusTotal/yara", "asset": ("yara-windows", "win"),
+        "repo": "VirusTotal/yara-x", "asset": ("yara-x-v", "x86_64-pc-windows-msvc"),
         "dest": "signatures/yara-x", "marker": "yr.exe",
-        "flatten": None, "hint": "cargo install yara-x  (yr.exe) — https://github.com/VirusTotal/yara-x",
+        "flatten": "yara-x-v", "hint": "https://github.com/VirusTotal/yara-x/releases (or: cargo install yara-x)",
     },
     "pe-sieve": {
         "repo": "hasherezade/pe-sieve", "asset": ("pe-sieve64.exe",),
@@ -107,10 +107,71 @@ CATALOG: dict[str, dict] = {
         "flatten": "ghidra_*", "big": True,
         "hint": "https://github.com/NationalSecurityAgency/ghidra/releases (~400 MB, needs JDK 21+)",
     },
+    # --- extra local-toolchain coverage (all official GitHub releases) ---
+    "cutter": {
+        "repo": "rizinorg/cutter", "asset": ("Windows-x86_64.zip",),
+        "dest": "disassemblers/cutter", "marker": "cutter.exe",
+        "flatten": "Cutter-v", "hint": "https://github.com/rizinorg/cutter/releases",
+    },
+    "kuna": {
+        "repo": "Noelo-Lab/kuna", "asset": ("windows-x86_64",),
+        "dest": "disassemblers/kuna", "marker": "kuna.exe",
+        "flatten": "kuna-v", "hint": "https://github.com/Noelo-Lab/kuna (agent-first Ghidra-decompiler port)",
+    },
+    "imhex": {
+        "repo": "WerWolv/ImHex", "asset": ("Windows-x86_64", "Windows_x86_64"),
+        "dest": "hex/imhex", "marker": "imhex.exe",
+        "flatten": "imhex-", "hint": "https://github.com/WerWolv/ImHex/releases",
+    },
+    "pe-bear": {
+        "repo": "hasherezade/PE-bear", "asset": ("qt5_x64_win", "qt6_x64_win"),
+        "dest": "file-format/pe-bear", "marker": "PE-bear.exe",
+        "flatten": None, "hint": "https://github.com/hasherezade/PE-bear/releases",
+    },
+    "cyberchef": {
+        "repo": "gchq/CyberChef", "asset": (".zip",),
+        "dest": "utils/cyberchef", "marker": "CyberChef.html",
+        "flatten": None, "hint": "https://github.com/gchq/CyberChef/releases (offline web app)",
+    },
+    "dnspy": {
+        "repo": "dnSpyEx/dnSpy", "asset": ("net-win64.zip",),
+        "dest": "dotnet/dnspy", "marker": "dnSpy.exe",
+        "flatten": None, "hint": "https://github.com/dnSpyEx/dnSpy/releases (.NET debugger/decompiler)",
+    },
+    "vmpstatic": {
+        "repo": "notsnakesilent/VMPStatic", "asset": ("vmpstatic.exe",),
+        "dest": "unpacking/vmpstatic", "marker": "vmpstatic.exe", "raw_exe": "vmpstatic.exe",
+        "hint": "https://github.com/notsnakesilent/VMPStatic (static VMProtect unpacker)",
+    },
+    "jadx-headless-mcp": {
+        "repo": "1013503897/jadx-headless-mcp", "asset": ("-all.jar",),
+        "dest": "android/jadx-headless-mcp", "marker": "jadx-headless-mcp-all.jar",
+        "raw_exe": "jadx-headless-mcp-all.jar",
+        "hint": "https://github.com/1013503897/jadx-headless-mcp (headless jadx MCP; needs Java)",
+    },
+    # --- NOT on GitHub: manual downloads only (no stable public release URL) ---
+    "pestudio": {
+        "manual": "https://www.winitor.com/download (free tier; proprietary, not redistributable "
+                  "via GitHub) -> unzip into tools/file-format/pestudio",
+        "dest": "file-format/pestudio", "marker": "pestudio.exe",
+        "hint": "https://www.winitor.com/download",
+    },
+    "resource-hacker": {
+        "manual": "http://www.angusj.com/resourcehacker/ (freeware, not on GitHub) -> unzip into "
+                  "tools/file-format/resource-hacker",
+        "dest": "file-format/resource-hacker", "marker": "ResourceHacker.exe",
+        "hint": "http://www.angusj.com/resourcehacker/",
+    },
 }
 
 DEFAULT = ["r2", "upx", "diec", "capa", "floss", "pe-sieve",
            "hollows-hunter", "strings64", "x64dbg", "scyllahide"]
+
+ALIASES = {
+    "yara-x": "yara", "die": "diec", "pesieve": "pe-sieve",
+    "scylla": "scyllahide", "jadx-mcp": "jadx-headless-mcp",
+    "pebear": "pe-bear", "hollows": "hollows-hunter", "x64": "x64dbg",
+}
 
 
 def _log(msg: str) -> None:
@@ -135,18 +196,27 @@ def _latest_asset(repo: str, patterns: tuple[str, ...]) -> str | None:
             # prefer exact extensions
             if any(p.lower() == name.lower() for p in patterns):
                 return asset["browser_download_url"]
-    # second pass: substring match (stable ordering)
+    # second pass: substring match (stable ordering); skip dev artifacts
     for asset in data.get("assets", []):
         name = asset.get("name", "")
+        if "capi" in name.lower() or ".sbom" in name.lower():
+            continue
         if any(p.lower() in name.lower() for p in patterns):
             return asset["browser_download_url"]
     return None
 
 
 def _already_installed(tools_root: Path, entry: dict) -> str | None:
-    marker = tools_root / entry["dest"] / entry["marker"]
+    dest = tools_root / entry["dest"]
+    marker = dest / entry["marker"]
     if marker.exists():
         return str(marker)
+    # versioned filenames (CyberChef_v11*.html, *-0.9.0-all.jar, ...)
+    stem = Path(entry["marker"]).stem
+    if dest.is_dir():
+        hits = sorted(dest.glob(stem + "*"))
+        if hits:
+            return str(hits[0])
     exe = Path(entry["marker"]).name
     hit = shutil.which(exe)
     return hit
@@ -213,6 +283,7 @@ def main() -> int:
     results: dict[str, dict] = {}
 
     for key in [k.strip() for k in args.tools.split(",") if k.strip()]:
+        key = ALIASES.get(key, key)
         entry = CATALOG.get(key)
         if not entry:
             results[key] = {"status": "unknown-tool"}
@@ -223,6 +294,10 @@ def main() -> int:
             if found:
                 results[key] = {"status": "found", "path": found}
                 _log(f"[{key}] already installed: {found}")
+                continue
+            if entry.get("manual"):
+                results[key] = {"status": "manual", "hint": entry["manual"]}
+                _log(f"[{key}] MANUAL DOWNLOAD REQUIRED — {entry['manual']}")
                 continue
 
             dest = tools_root / entry["dest"]

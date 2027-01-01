@@ -288,6 +288,35 @@ def scan(cfg: Config) -> dict[str, Any]:
     add("dnspy", "dnSpyEx", tp.dnspy, [], hint="https://github.com/dnSpyEx/dnSpy")
     add("peview", "PeView", tp.peview, [], hint="local")
 
+    # extra toolchain (path detection only; no version subprocesses — the
+    # doctor must stay fast). All downloadable via scripts/fetch_tools.py.
+    def add_path(key: str, name: str, path: str | None, category: str,
+                 hint: str | None = None):
+        tools.append(ToolStatus(key, name, category, bool(path), path,
+                                install_hint=hint or
+                                "python scripts/fetch_tools.py --tools " + key))
+
+    def manual_path(*parts: str) -> str | None:
+        if not tp.re_root:
+            return None
+        p = Path(tp.re_root).joinpath(*parts)
+        return str(p) if p.exists() else None
+
+    add_path("vmpstatic", "VMPStatic (static VMProtect unpacker)", tp.vmpstatic,
+             "anti-analysis")
+    add_path("cutter", "Cutter (rizin GUI)", tp.cutter, "static")
+    add_path("kuna", "kuna (agent-first Ghidra-decompiler port)", tp.kuna, "static")
+    add_path("imhex", "ImHex (hex editor)", tp.imhex, "toolchain")
+    add_path("pe-bear", "PE-bear", tp.pebear, "file-format")
+    add_path("cyberchef", "CyberChef (offline web app)", tp.cyberchef, "toolchain")
+    add_path("jadx-headless-mcp", "jadx-headless-mcp jar", tp.jadx_mcp, "android")
+    add_path("pestudio", "pestudio (MANUAL: winitor.com)",
+             manual_path("tools", "file-format", "pestudio", "pestudio.exe"),
+             "file-format", hint="https://www.winitor.com/download (not on GitHub)")
+    add_path("resource-hacker", "Resource Hacker (MANUAL: angusj.com)",
+             manual_path("tools", "file-format", "resource-hacker", "ResourceHacker.exe"),
+             "toolchain", hint="http://www.angusj.com/resourcehacker/ (not on GitHub)")
+
     # anti-analysis / unpacking
     t = ToolStatus("scyllahide", "ScyllaHide (anti-anti-debug)", "anti-analysis",
                    bool(tp.scyllahide_plugin), tp.scyllahide_plugin,

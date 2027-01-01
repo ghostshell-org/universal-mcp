@@ -69,6 +69,14 @@ class ToolPaths:
     hollows_hunter: str | None = None
     scyllahide_plugin: str | None = None
     scyllahide_ini: str | None = None
+    vmpstatic: str | None = None
+    # extra local toolchain
+    cutter: str | None = None
+    kuna: str | None = None
+    imhex: str | None = None
+    pebear: str | None = None
+    cyberchef: str | None = None
+    jadx_mcp: str | None = None
 
 
 def detect_paths() -> ToolPaths:
@@ -162,6 +170,23 @@ def detect_paths() -> ToolPaths:
     tp.peview = re_tool("tools", "file-format", "peview", "CMD", "x64", "PeView.exe")
     tp.pesieve = re_tool("tools", "unpacking", "pe-sieve", "pe-sieve64.exe")
     tp.hollows_hunter = re_tool("tools", "unpacking", "pe-sieve", "hollows_hunter64.exe")
+    tp.vmpstatic = re_tool("tools", "unpacking", "vmpstatic", "vmpstatic.exe")
+    tp.cutter = re_tool("tools", "disassemblers", "cutter", "cutter.exe")
+    tp.kuna = re_tool("tools", "disassemblers", "kuna", "kuna.exe")
+    tp.imhex = re_tool("tools", "hex", "imhex", "imhex.exe")
+    tp.pebear = re_tool("tools", "file-format", "pe-bear", "PE-bear.exe")
+
+    def re_glob(*parts: str) -> str | None:
+        if not re_root:
+            return None
+        d = Path(re_root).joinpath(*parts[:-1])
+        if not d.is_dir():
+            return None
+        hits = sorted(d.glob(parts[-1]))
+        return str(hits[0]) if hits else None
+
+    tp.cyberchef = re_glob("tools", "utils", "cyberchef", "CyberChef*.html")
+    tp.jadx_mcp = re_glob("tools", "android", "jadx-headless-mcp", "jadx-headless-mcp-*.jar")
     tp.scyllahide_plugin = re_tool(
         "tools", "debuggers", "x64dbg", "release", "x64", "plugins",
         "ScyllaHideX64DBGPlugin.dp64")
