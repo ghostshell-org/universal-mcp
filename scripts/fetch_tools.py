@@ -19,12 +19,14 @@ install hint); the MCP server works without them.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -32,6 +34,16 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TOOLS_ROOT = REPO_ROOT.parent / "tools"          # sibling of the repo
 GH_API = "https://api.github.com/repos/{repo}/releases/latest"
+
+# --- IDA Pro (commercial) via our own one-click package ---------------------
+# ghostshell-org policy used to be "never download IDA"; the org now ships its
+# own silent-install package (private release + public mirror). The installer
+# is detect-first: an existing IDA install is reused, never reinstalled.
+IDA_ONECLICK_REPO = "learner-hacker/ida-oneclick"
+IDA_ONECLICK_RELEASE = "v1.0"
+IDA_ONECLICK_ASSET = "IDA-OneClick-full.zip"
+IDA_PUBLIC_MIRROR = "https://pixeldrain.com/api/file/EBQbZ92r?download"
+IDA_ZIP_SHA256 = "c793543eb72b6bd9adbc1728692aaa9e42e35de8f155f24407099857af6bbf68"
 
 # key -> catalog entry.
 #   repo        GitHub <owner>/<name> for latest-release lookup
@@ -169,6 +181,12 @@ CATALOG: dict[str, dict] = {
         "hint": "https://github.com/ghostshell-org/kestrel (hardened rebranded "
                 "Frida fork; preferred instrumentation engine)",
     },
+    "ida": {
+        "ida": True, "big": True,
+        "hint": "our own one-click package (silent install + patch + license + idalib "
+                "wiring into the venv). Sources, in order: URM_IDA_URL env, private "
+                "release via URM_GH_TOKEN, public pixeldrain mirror. One UAC prompt.",
+    },
     # --- NOT on GitHub, but installable via other official routes ---
     "resource-hacker": {
         "direct": "http://www.angusj.com/resourcehacker/resource_hacker.zip",
@@ -205,13 +223,14 @@ CATALOG: dict[str, dict] = {
 
 DEFAULT = ["r2", "upx", "diec", "capa", "floss", "pe-sieve",
            "hollows-hunter", "strings64", "x64dbg", "scyllahide",
-           "x64dbg-automate"]
+           "x64dbg-automate", "ida"]
 
 ALIASES = {
     "yara-x": "yara", "die": "diec", "pesieve": "pe-sieve",
     "scylla": "scyllahide", "automate": "x64dbg-automate",
     "jadx-mcp": "jadx-headless-mcp",
     "pebear": "pe-bear", "hollows": "hollows-hunter", "x64": "x64dbg",
+    "idapro": "ida", "ida-pro": "ida",
 }
 
 
@@ -359,6 +378,226 @@ def _post_kestrel(tools_root: Path) -> str:
     return f"installed into {dst} (import check: {check})"
 
 
+def _find_ida_install() -> Path | None:
+    """Detect an existing IDA Professional install (mirrors config.py paths)."""
+    cands: list[Path] = []
+    env = os.environ.get("IDA_INSTALL_DIR")
+    if env:
+        cands.append(Path(env))
+    for pf in (r"C:\Program Files", r"C:\Program Files (x86)"):
+        root = Path(pf)
+        if root.is_dir():
+            cands.extend(sorted(root.glob("IDA*"), reverse=True))
+    for c in cands:
+        if (c / "ida.exe").exists():
+            return c
+    return None
+
+
+def _venv_python() -> Path:
+    vp = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+    return vp if vp.exists() else Path(sys.executable)
+
+
+def _download_stream(url: str, out: Path, token: str | None = None) -> None:
+    """Stream a (large) file to disk instead of buffering it in memory."""
+    req = urllib.request.Request(url, headers={"User-Agent": "universal-re-mcp-fetch"})
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(req, timeout=3600) as r, open(out, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done, mark = 0, 0
+        while True:
+            chunk = r.read(1024 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            if total and done - mark >= 100 * 1024 * 1024:
+                mark = done
+                _log(f"  {done / 1e6:.0f}/{total / 1e6:.0f} MB")
+    _log(f"  downloaded {done / 1e6:.0f} MB -> {out}")
+
+
+def _gh_release_asset_url(repo: str, tag: str, asset_name: str, token: str) -> str | None:
+    url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "universal-re-mcp-fetch",
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    for a in data.get("assets", []):
+        if a.get("name") == asset_name:
+            return a["url"]  # API asset url; download with Accept: octet-stream
+    return None
+
+
+def _sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _wire_ida(ida_dir: Path, results: dict) -> None:
+    """Idempotent idalib wiring into the MCP venv: idapro wheel + one-time
+    license activation + GUI IDAPython pointer (best-effort) + doctor verify.
+    This is what makes doctor report engine ida YES."""
+    notes: list[str] = []
+    py = _venv_python()
+    ilib = Path(ida_dir) / "idalib" / "python"
+
+    wheels = list(ilib.glob("idapro-*.whl"))
+    if wheels:
+        r = subprocess.run([str(py), "-m", "pip", "install", "--quiet", str(wheels[0])],
+                           capture_output=True, text=True, timeout=900)
+        notes.append("wheel installed" if r.returncode == 0
+                     else f"wheel pip rc={r.returncode}: {(r.stderr or r.stdout or '')[-200:]}")
+    else:
+        notes.append("no idapro wheel in idalib/python")
+
+    act = ilib / "py-activate-idalib.py"
+    if act.exists():
+        r = subprocess.run([str(py), str(act)], capture_output=True, text=True, timeout=600)
+        tail = [l for l in ((r.stdout or "") + (r.stderr or "")).splitlines() if l.strip()]
+        notes.append("idalib activated: " + (tail[-1] if tail else f"rc={r.returncode}"))
+    else:
+        notes.append("py-activate-idalib.py missing")
+
+    # GUI IDAPython pointer — idalib does NOT need this; only fixes a broken
+    # GUI python config. idapyswitch is batch-mode with --force-path <dll>;
+    # never run it bare (interactive picker, hangs unattended).
+    try:
+        bp = subprocess.run([str(py), "-c", "import sys; print(sys.base_prefix)"],
+                            capture_output=True, text=True, timeout=30).stdout.strip()
+        base = Path(bp) if bp else Path(sys.base_prefix)
+        dll = next(iter(base.glob("python3.dll")), None) \
+            or next(iter(sorted(base.glob("python3*.dll"))), None)
+        sw = Path(ida_dir) / "idapyswitch.exe"
+        if dll and sw.exists():
+            subprocess.run([str(sw), "--force-path", str(dll)],
+                           capture_output=True, text=True, timeout=180)
+            notes.append(f"idapyswitch -> {dll.name}")
+    except Exception as exc:
+        notes.append(f"idapyswitch skipped: {type(exc).__name__}")
+
+    # doctor verify: engine ida must flip to YES
+    ok, why = False, ""
+    try:
+        r = subprocess.run([str(py), "-m", "universal_re_mcp.server", "--doctor", "--json"],
+                           capture_output=True, text=True, timeout=1200, cwd=str(REPO_ROOT))
+        out = (r.stdout or "")
+        try:
+            rep = json.loads(out[out.index("{"): out.rindex("}") + 1])
+            eng = (rep.get("engines") or {}).get("ida") or {}
+            ok = bool(eng.get("available"))
+            if not ok:
+                why = str(eng.get("why") or "")
+        except Exception:
+            ok = '"ida"' in out and '"available": true' in out.lower()
+    except Exception as exc:
+        why = f"doctor run failed: {type(exc).__name__}"
+    verdict = "doctor: engine ida YES" if ok else f"doctor: ida NOT ready ({why or 'unavailable'})"
+
+    entry = results.setdefault("ida", {})
+    entry["wire"] = "; ".join(notes)
+    entry["doctor"] = verdict
+    _log(f"[ida] wiring: {'; '.join(notes)}")
+    _log(f"[ida] {verdict}")
+
+
+def _install_ida_entry(tools_root: Path, results: dict, force: bool = False) -> None:
+    """IDA Pro: detect -> (download our one-click package only if missing and
+    a source is reachable) -> silent install (ONE UAC prompt) -> idalib wiring
+    -> doctor verify. Idempotent; never hard-fails the bootstrap."""
+    key = "ida"
+    try:
+        existing = _find_ida_install()
+        if existing and not force:
+            results[key] = {"status": "found", "path": str(existing)}
+            _log(f"[{key}] already installed: {existing}")
+            _wire_ida(existing, results)
+            return
+
+        cache = tools_root / "_ida"
+        zpath = cache / IDA_ONECLICK_ASSET
+        src_note = ""
+        if zpath.exists() and zpath.stat().st_size > 500 * 1024 * 1024:
+            src_note = "cached package"
+            _log(f"[{key}] reusing {zpath}")
+        else:
+            url = (os.environ.get("URM_IDA_URL") or "").strip()
+            token = (os.environ.get("URM_GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
+            use_token = False
+            if url:
+                src_note = "URM_IDA_URL"
+            elif token:
+                url = _gh_release_asset_url(IDA_ONECLICK_REPO, IDA_ONECLICK_RELEASE,
+                                            IDA_ONECLICK_ASSET, token) or ""
+                src_note = f"private release {IDA_ONECLICK_REPO}@{IDA_ONECLICK_RELEASE}"
+                use_token = True
+                if not url:
+                    raise RuntimeError("asset not found in private release "
+                                       "(check token scope: needs repo contents:read)")
+            else:
+                url = IDA_PUBLIC_MIRROR
+                src_note = "public mirror (pixeldrain)"
+            _log(f"[{key}] downloading IDA package ({src_note}) ...")
+            _download_stream(url, zpath, token=token if use_token else None)
+
+        sha = _sha256_of(zpath)
+        if IDA_ZIP_SHA256 and sha != IDA_ZIP_SHA256:
+            zpath.unlink(missing_ok=True)
+            raise RuntimeError(f"package hash mismatch ({sha}) — deleted; re-run to retry")
+        _log(f"[{key}] sha256 ok ({sha[:16]}...)")
+
+        pkg = cache / "pkg"
+        shutil.rmtree(pkg, ignore_errors=True)
+        pkg.mkdir(parents=True)
+        _log(f"[{key}] extracting ...")
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(pkg)
+        ps1 = next(iter(pkg.rglob("setup.ps1")), None)
+        if not ps1:
+            raise RuntimeError("setup.ps1 not found in package")
+
+        _log(f"[{key}] silent install starting — ONE UAC prompt will appear; approve it")
+        inner = ("Start-Process powershell -Verb RunAs -Wait -ArgumentList "
+                 "@('-NoProfile','-ExecutionPolicy','Bypass','-File',"
+                 f"'\"{ps1}\"','-AutoYes')")
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                            "-Command", inner],
+                           capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            raise RuntimeError(f"installer rc={r.returncode}: "
+                               f"{((r.stderr or '') + (r.stdout or ''))[-300:]}")
+
+        install = None
+        for _ in range(24):  # elevated child may outlive the launcher briefly
+            install = _find_ida_install()
+            if install:
+                break
+            time.sleep(5)
+        if not install:
+            raise RuntimeError("installer ran but no IDA detected — run the package's "
+                               "1-click-setup.cmd manually, then re-run (wiring is idempotent)")
+
+        shutil.rmtree(pkg, ignore_errors=True)  # keep cached zip as reinstall source
+        results[key] = {"status": "installed", "path": str(install),
+                        "source": src_note, "sha256": sha[:16]}
+        _log(f"[{key}] installed -> {install}")
+        _wire_ida(install, results)
+    except Exception as exc:
+        results[key] = {"status": "failed", "error": str(exc),
+                        "hint": ("manual: grab IDA-OneClick-full.zip, double-click "
+                                 "1-click-setup.cmd, then re-run --tools ida "
+                                 "(wiring + doctor verify run idempotently)")}
+        _log(f"[{key}] FAILED: {exc}")
+
+
 def _install_winget(key: str, entry: dict, results: dict) -> None:
     """winget-routed install (WinDbg / JDK21 / MSYS2-GDB): not on GitHub,
     but fully automatable via the official winget package repo."""
@@ -459,6 +698,9 @@ def main() -> int:
             _log(f"[{key}] UNKNOWN — run with --list")
             continue
         try:
+            if entry.get("ida"):
+                _install_ida_entry(tools_root, results)
+                continue
             if entry.get("winget"):
                 _install_winget(key, entry, results)
                 continue

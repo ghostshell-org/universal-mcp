@@ -157,7 +157,9 @@ def scan(cfg: Config) -> dict[str, Any]:
 
     # ------------------------------------------------------------- IDA
     t = ToolStatus("ida", "IDA Pro", "static", bool(tp.ida_exe), tp.ida_exe,
-                   install_hint="https://hex-rays.com/ida-pro/")
+                   install_hint="python scripts/fetch_tools.py --tools ida "
+                                "(our one-click package: silent install + patch + "
+                                "license + idalib wiring; or hex-rays.com/ida-pro/)")
     idalib_ok, idalib_note = False, ""
     if tp.ida_dir:
         wheel = list((Path(tp.ida_dir) / "idalib" / "python").glob("idapro-*.whl"))

@@ -52,11 +52,11 @@ skips anything already on PATH:
 - Custom location: `--tools-root D:\RE\tools` and set `RE_ROOT=D:\RE` for the
   server (all `URM_*` env overrides are documented in `src/universal_re_mcp/config.py`).
 
-Commercial / license-required tools — **do not download, just detect**:
+Commercial / license-required tools — detect first; IDA is now automated:
 
 | Tool | How the agent should check | If missing |
 |---|---|---|
-| IDA Pro 9.x | `Test-Path 'C:\Program Files\IDA Professional*'` | ask the user; then `pip install <ida>\idalib\python\idapro-*.whl` + `python <ida>\idalib\python\py-activate-idalib.py` into the venv |
+| IDA Pro 9.x | `Test-Path 'C:\Program Files\IDA Professional*'` | **automated**: `fetch_tools.py --tools ida` — reuses an existing install; if absent, silent-installs our one-click package (patch + license included; ONE UAC prompt), wires idalib into the venv (`idapro-*.whl` + `py-activate-idalib.py` + `idapyswitch --force-path`) and verifies `--doctor` reports engine ida YES. Sources: `URM_GH_TOKEN` (private release learner-hacker/ida-oneclick@v1.0) → public pixeldrain mirror → `URM_IDA_URL` custom. Manual fallback: extract the package, run `1-click-setup.cmd`, re-run `--tools ida`. |
 | Ghidra | `GHIDRA_INSTALL_DIR` env or `tools\disassemblers\ghidra` | `fetch_tools.py --tools ghidra` + JDK 21 (`fetch_tools.py --tools jdk21`) |
 | x64dbg | fetched by the script above | plugin + ScyllaHide are wired automatically |
 

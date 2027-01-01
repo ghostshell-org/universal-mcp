@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- IDA Pro bootstrap (`fetch_tools.py --tools ida`, also in the default set):
+  detect-first (existing install reused), else silent-install our one-click
+  package (learner-hacker/ida-oneclick private release via `URM_GH_TOKEN`,
+  public pixeldrain mirror by default, custom source via `URM_IDA_URL`;
+  sha256-pinned; ONE UAC prompt), then idempotent idalib wiring into the
+  venv (`idapro-*.whl` + `py-activate-idalib.py` + `idapyswitch
+  --force-path`) and a doctor verify that reports `engine ida YES`.
 - Crash-dump triage: `dbg_open_dump` (cdb `-z` sessions), `crash_analyze`
   (structured `!analyze -v`: exception code, faulting module+RVA, stack,
   failure bucket) with fast offline-symbol default and opt-in cached
