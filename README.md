@@ -75,6 +75,14 @@ python -m venv .venv
 .venv\Scripts\python -m universal_re_mcp.server --doctor
 ```
 
+**IDA Pro included**: `fetch_tools.py` handles IDA Pro 9.5 end-to-end — if no
+install is detected it silent-installs the org's one-click package (patched
+libs + license included, ONE UAC prompt), then wires `idalib` into the venv
+(`idapro` wheel + activation) so the doctor reports `engine ida YES`. Existing
+installs are detected and reused. Private-release auth is optional
+(`URM_GH_TOKEN`); a public mirror works without any token. Skip it with
+`--tools r2,upx,...` (any list without `ida`); sources via `URM_IDA_URL`.
+
 Then one MCP entry in any client (opencode / Claude Desktop / Cursor /
 Windsurf / anything stdio- or HTTP-MCP-capable — snippets in
 [INSTALL.md](INSTALL.md#step-4--register-the-mcp-server-in-the-users-ide) and
