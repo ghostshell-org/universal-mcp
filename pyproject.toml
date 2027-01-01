@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "universal-re-mcp"
+version = "0.1.0"
+description = "One agent-first MCP server unifying IDA Pro, Ghidra, radare2, GDB, x64dbg, WinDbg, Frida and the local RE toolchain for AI-driven reverse engineering."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "universal-re-mcp" }]
+keywords = ["reverse-engineering", "mcp", "ida", "ghidra", "radare2", "frida", "debugger", "agent"]
+dependencies = [
+    "mcp>=1.20,<2",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+ida = []
+ghidra = ["pyghidra>=3.0"]
+frida = ["frida>=16.0"]
+x64dbg = ["pyzmq>=25.0", "msgpack>=1.0"]
+toolchain = ["capstone>=5.0", "pefile>=2023.2.7", "pyelftools>=0.31"]
+all = ["pyghidra>=3.0", "frida>=16.0", "pyzmq>=25.0", "msgpack>=1.0", "capstone>=5.0", "pefile>=2023.2.7", "pyelftools>=0.31"]
+
+[project.scripts]
+universal-re-mcp = "universal_re_mcp.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/universal_re_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

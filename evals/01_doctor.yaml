@@ -1,0 +1,6 @@
+name: env_doctor reports host
+extensions: static,triage
+calls:
+  - tool: env_doctor
+  - tool: engine_list
+expect: {min_tools_ok: 2, must_contain: [env_doctor, engine_list]}

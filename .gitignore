@@ -1,0 +1,33 @@
+# --- runtime state (never commit) ---
+artifacts/
+.universal-re-mcp/
+CAPABILITIES.md
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# heavy local checkouts — fetched on demand by scripts/fetch_references.py
+references/
+
+# vendored binaries — fetched on demand by scripts/fetch_tools.py
+vendor/
+
+# generated analysis databases (fixtures keep sources + prebuilt exes only)
+fixtures/*.i64
+fixtures/*.id0
+fixtures/*.id1
+fixtures/*.id2
+fixtures/*.nam
+fixtures/*.til
+fixtures/*_ghidra/
+fixtures/save_probe.*
+
+# local machine config
+universal-re-mcp.local.json
+.env

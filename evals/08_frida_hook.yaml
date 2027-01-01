@@ -1,0 +1,14 @@
+name: frida hooks check_pw
+extensions: static,triage,dbg
+calls:
+  - tool: frida_spawn
+    args: {path: "${FIXTURES}/loop_target.exe"}
+  - tool: frida_hook
+    args: {session_id: "${SID}", module: loop_target.exe, target: "0x1490", nargs: 1}
+  - tool: dbg_continue
+    args: {session_id: "${SID}"}
+  - tool: dbg_wait_event
+    args: {session_id: "${SID}", timeout_s: 8}
+  - tool: dbg_exit
+    args: {session_id: "${SID}", mode: detach}
+expect: {min_tools_ok: 5}

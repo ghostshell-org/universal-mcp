@@ -1,0 +1,18 @@
+import sys, json, time
+sys.path.insert(0, r"D:\Hacking\Reverse Engeneering\universal-re-mcp\src")
+from universal_re_mcp.eal.r2_engine import R2Engine
+t0=time.time()
+e = R2Engine(r"D:\Hacking\Reverse Engeneering\universal-re-mcp\fixtures\crackme_win64.exe", artifacts_dir=r"D:\Hacking\Reverse Engeneering\universal-re-mcp\artifacts")
+print("INFO", json.dumps(e.info().to_dict())[:350])
+print("FNS", json.dumps(e.functions(limit=3))[:300])
+print("DEC", e.decompile("sym.check_pw")["pseudocode"][:240])
+print("DIS", json.dumps(e.disasm("sym.check_pw", 3))[:250])
+print("IMP", json.dumps(e.imports(limit=3))[:250])
+print("EXP", json.dumps(e.exports(limit=3))[:250])
+print("STR", json.dumps(e.strings(limit=3, filter="flag"))[:250])
+print("XREF", json.dumps(e.xrefs("sym.check_pw", limit=3))[:250])
+print("SEARCH", json.dumps(e.search_bytes("66 6c 61 67", 3))[:250])
+print("RENAME", e.rename("sym.check_pw", "check_password2"))
+print("total", round(time.time()-t0,1))
+e.close()
+print("CLOSED")

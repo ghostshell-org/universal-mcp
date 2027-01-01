@@ -1,0 +1,14 @@
+name: ida static surface
+extensions: static,triage
+calls:
+  - tool: db_open
+    args: {path: "${FIXTURES}/crackme_win64.exe", engine: ida}
+  - tool: static_functions
+    args: {session_id: "${SID}", filter: check}
+  - tool: static_decompile
+    args: {session_id: "${SID}", address: check_pw}
+  - tool: static_strings
+    args: {session_id: "${SID}", filter: flag}
+  - tool: db_close
+    args: {session_id: "${SID}"}
+expect: {min_tools_ok: 5}

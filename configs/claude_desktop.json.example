@@ -1,0 +1,13 @@
+{
+  "//": "Claude Desktop — merge into %APPDATA%/Claude/claude_desktop_config.json",
+  "mcpServers": {
+    "universal-re": {
+      "command": "C:/path/to/universal-mcp/.venv/Scripts/python.exe",
+      "args": ["-m", "universal_re_mcp.server", "--ext", "static,triage,dbg,script"],
+      "env": {
+        "GHIDRA_INSTALL_DIR": "C:/path/to/ghidra",
+        "JAVA_HOME": "C:/path/to/jdk21"
+      }
+    }
+  }
+}

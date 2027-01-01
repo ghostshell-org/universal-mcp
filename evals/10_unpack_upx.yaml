@@ -1,0 +1,8 @@
+name: unpack UPX end-to-end
+extensions: static,triage,dbg
+calls:
+  - tool: unpack_run
+    args: {path: "${FIXTURES}/crackme_upx.exe"}
+  - tool: unpack_dump
+    args: {session_id: "${SID}"}
+expect: {min_tools_ok: 1, must_contain: [unpack_run]}

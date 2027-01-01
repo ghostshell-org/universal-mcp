@@ -1,0 +1,9 @@
+name: proxy spawns third-party server
+extensions: static,triage,proxy
+calls:
+  - tool: proxy_spawn
+    args: {name: self, command: "C:/Users/Learner/AppData/Local/Programs/Python/Python314/python.exe"}
+  - tool: proxy_list
+  - tool: proxy_stop
+    args: {name: self}
+expect: {min_tools_ok: 1, must_contain: [proxy_spawn]}

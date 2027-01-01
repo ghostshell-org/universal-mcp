@@ -1,0 +1,21 @@
+{
+  "//": "opencode — merge into C:/Users/<you>/.config/opencode/opencode.json under mcp.servers",
+  "mcp": {
+    "servers": {
+      "universal-re": {
+        "type": "local",
+        "command": ["C:/path/to/universal-mcp/.venv/Scripts/python.exe",
+                    "-m", "universal_re_mcp.server",
+                    "--ext", "static,triage,dbg,script"],
+        "environment": {
+          "GHIDRA_INSTALL_DIR": "C:/path/to/ghidra",
+          "JAVA_HOME": "C:/path/to/jdk21",
+          "URM_CDB": "C:/Users/<you>/AppData/Local/Microsoft/WindowsApps/Microsoft.WinDbg_<id>/cdbX64.exe"
+        },
+        "timeout": { "startup": 20000, "execution": 600000 },
+        "enabled": true
+      }
+    }
+  },
+  "//skills": "copy skills/re-* to C:/Users/<you>/.config/opencode/skills/"
+}

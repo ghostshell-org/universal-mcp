@@ -1,0 +1,10 @@
+name: triage unknown binary
+extensions: static,triage
+calls:
+  - tool: triage_file
+    args: {path: "${FIXTURES}/crackme_win64.exe"}
+  - tool: unpack_scan
+    args: {path: "${FIXTURES}/crackme_upx.exe"}
+  - tool: anti_scan_static
+    args: {path: "${FIXTURES}/crackme_win64.exe"}
+expect: {min_tools_ok: 3}

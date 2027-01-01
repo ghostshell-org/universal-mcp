@@ -1,0 +1,12 @@
+name: ghidra static surface
+extensions: static,triage
+calls:
+  - tool: db_open
+    args: {path: "${FIXTURES}/crackme_win64.exe", engine: ghidra}
+  - tool: static_decompile
+    args: {session_id: "${SID}", address: check_pw}
+  - tool: static_imports
+    args: {session_id: "${SID}", limit: 5}
+  - tool: db_close
+    args: {session_id: "${SID}"}
+expect: {min_tools_ok: 4}

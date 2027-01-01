@@ -1,0 +1,10 @@
+name: cross-engine compare + sync
+extensions: static,triage
+calls:
+  - tool: db_open
+    args: {path: "${FIXTURES}/crackme_win64.exe", engine: ida}
+  - tool: sym_rename
+    args: {session_id: "${SID}", address: check_pw, new_name: check_password}
+  - tool: sync_symbols
+    args: {src_session: "${SID}", dst_engine: r2, dry_run: true}
+expect: {min_tools_ok: 3, must_contain: [sync_symbols]}

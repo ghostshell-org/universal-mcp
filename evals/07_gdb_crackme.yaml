@@ -1,0 +1,16 @@
+name: gdb solves crackme (flag from memory)
+extensions: static,triage,dbg
+calls:
+  - tool: dbg_start
+    args: {path: "${FIXTURES}/crackme_auto.exe", backend: gdb}
+  - tool: bp_add
+    args: {session_id: "${SID}", addresses: [check_pw]}
+  - tool: dbg_continue
+    args: {session_id: "${SID}", wait_s: 10}
+  - tool: reg_read
+    args: {session_id: "${SID}", names: [rcx]}
+  - tool: stack_locals
+    args: {session_id: "${SID}"}
+  - tool: dbg_exit
+    args: {session_id: "${SID}", mode: detach}
+expect: {min_tools_ok: 6}

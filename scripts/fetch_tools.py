@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""fetch_tools.py — Windows tool bootstrap for universal-re-mcp.
+
+Agent-friendly: safe to re-run (skips anything already installed), downloads
+ONLY from official GitHub release pages / vendor hosts, extracts into the
+`tools/` layout the server auto-detects, and prints a machine-readable
+summary at the end.
+
+Usage:
+    python scripts/fetch_tools.py                    # default toolset
+    python scripts/fetch_tools.py --tools r2,upx     # subset
+    python scripts/fetch_tools.py --tools ghidra     # opt-in big downloads
+    python scripts/fetch_tools.py --list             # show catalog
+
+Exit code 0 even when optional tools fail (they get a "failed" status and an
+install hint); the MCP server works without them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_TOOLS_ROOT = REPO_ROOT.parent / "tools"          # sibling of the repo
+GH_API = "https://api.github.com/repos/{repo}/releases/latest"
+
+# key -> catalog entry.
+#   repo        GitHub <owner>/<name> for latest-release lookup
+#   asset       substring(s) matched against release asset names (first hit wins)
+#   dest        destination under <tools-root> (matches config.py detect_paths)
+#   marker      file whose existence means "already installed"
+#   flatten     move extracted payload from subdirectory to dest root
+#   hint        fallback instructions when download is not possible
+CATALOG: dict[str, dict] = {
+    "r2": {
+        "repo": "radareorg/radare2", "asset": ("w64", "windows"),
+        "dest": "disassemblers/radare2", "marker": "bin/radare2.exe",
+        "flatten": "radare2-*", "hint": "https://github.com/radareorg/radare2/releases",
+    },
+    "upx": {
+        "repo": "upx/upx", "asset": ("win64.zip", "win64.x64.zip"),
+        "dest": "unpacking/upx", "marker": "upx.exe",
+        "flatten": "upx-*-win64", "hint": "https://upx.github.io/",
+    },
+    "diec": {
+        "repo": "horsicq/DIE-engine", "asset": ("die_win64_portable", "die_win64_minimal"),
+        "dest": "file-format/die", "marker": "diec.exe",
+        "flatten": None, "hint": "https://github.com/horsicq/DIE-engine/releases",
+    },
+    "capa": {
+        "repo": "mandiant/capa", "asset": ("win.exe.zip", "windows.zip", "win.zip"),
+        "dest": "malware-analysis/capa", "marker": "capa.exe",
+        "flatten": None, "hint": "https://github.com/mandiant/capa/releases",
+    },
+    "floss": {
+        "repo": "mandiant/flare-floss", "asset": ("windows", "win"),
+        "dest": "malware-analysis/floss", "marker": "floss.exe",
+        "flatten": None, "hint": "https://github.com/mandiant/flare-floss/releases",
+    },
+    "yara": {
+        "repo": "VirusTotal/yara", "asset": ("yara-windows", "win"),
+        "dest": "signatures/yara-x", "marker": "yr.exe",
+        "flatten": None, "hint": "cargo install yara-x  (yr.exe) — https://github.com/VirusTotal/yara-x",
+    },
+    "pe-sieve": {
+        "repo": "hasherezade/pe-sieve", "asset": ("pe-sieve64.exe",),
+        "dest": "unpacking/pe-sieve", "marker": "pe-sieve64.exe", "raw_exe": "pe-sieve64.exe",
+        "hint": "https://github.com/hasherezade/pe-sieve/releases",
+    },
+    "hollows-hunter": {
+        "repo": "hasherezade/hollows_hunter", "asset": ("hollows_hunter64.exe",),
+        "dest": "unpacking/pe-sieve", "marker": "hollows_hunter64.exe", "raw_exe": "hollows_hunter64.exe",
+        "hint": "https://github.com/hasherezade/hollows_hunter/releases",
+    },
+    "strings64": {
+        "direct": "https://live.sysinternals.com/strings64.exe",
+        "dest": "sysinternals", "marker": "strings64.exe",
+        "hint": "https://learn.microsoft.com/sysinternals/downloads/strings",
+    },
+    "x64dbg": {
+        "repo": "x64dbg/x64dbg", "asset": ("snapshot",),
+        "dest": "debuggers/x64dbg", "marker": "release/x64/x64dbg.exe",
+        "flatten": None, "hint": "https://github.com/x64dbg/x64dbg/releases",
+    },
+    "scyllahide": {
+        "repo": "x64dbg/ScyllaHide", "asset": (".zip",),
+        "dest": "anti-analysis/scyllahide", "marker": "x64/HookLibraryx64.dll",
+        "post": "scyllahide", "hint": "https://github.com/x64dbg/ScyllaHide/releases",
+    },
+    "jadx": {
+        "repo": "skylot/jadx", "asset": (".zip", "-no-jre.zip"),
+        "dest": "android/jadx", "marker": "bin/jadx.bat",
+        "flatten": "jadx-*", "hint": "https://github.com/skylot/jadx/releases (needs Java)",
+    },
+    "ghidra": {
+        "repo": "NationalSecurityAgency/ghidra", "asset": ("Ghidra_", "_PUBLIC_"),
+        "dest": "disassemblers/ghidra", "marker": "ghidraRun.bat",
+        "flatten": "ghidra_*", "big": True,
+        "hint": "https://github.com/NationalSecurityAgency/ghidra/releases (~400 MB, needs JDK 21+)",
+    },
+}
+
+DEFAULT = ["r2", "upx", "diec", "capa", "floss", "pe-sieve",
+           "hollows-hunter", "strings64", "x64dbg", "scyllahide"]
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def _http_get(url: str, timeout: float = 120) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "universal-re-mcp-fetch"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _latest_asset(repo: str, patterns: tuple[str, ...]) -> str | None:
+    url = GH_API.format(repo=repo)
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "universal-re-mcp-fetch", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    for asset in data.get("assets", []):
+        name = asset.get("name", "")
+        if any(p.lower() in name.lower() for p in patterns) and name.lower().endswith((".zip", ".exe")):
+            # prefer exact extensions
+            if any(p.lower() == name.lower() for p in patterns):
+                return asset["browser_download_url"]
+    # second pass: substring match (stable ordering)
+    for asset in data.get("assets", []):
+        name = asset.get("name", "")
+        if any(p.lower() in name.lower() for p in patterns):
+            return asset["browser_download_url"]
+    return None
+
+
+def _already_installed(tools_root: Path, entry: dict) -> str | None:
+    marker = tools_root / entry["dest"] / entry["marker"]
+    if marker.exists():
+        return str(marker)
+    exe = Path(entry["marker"]).name
+    hit = shutil.which(exe)
+    return hit
+
+
+def _install_zip(url: str, dest: Path, flatten: str | None) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        zpath = Path(td) / "dl.zip"
+        zpath.write_bytes(_http_get(url, timeout=600))
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(td)
+        src = Path(td)
+        if flatten:
+            hits = [p for p in src.iterdir() if p.is_dir() and p.name.startswith(flatten.rstrip("*"))]
+            if hits:
+                src = hits[0]
+        for item in src.iterdir():
+            if item.name == "dl.zip":
+                continue
+            target = dest / item.name
+            if target.exists():
+                if target.is_dir():
+                    shutil.rmtree(target, ignore_errors=True)
+                else:
+                    target.unlink()
+            shutil.move(str(item), str(target))
+
+
+def _post_scyllahide(tools_root: Path) -> str:
+    """Wire ScyllaHide into the x64dbg plugins dir when x64dbg is present."""
+    src = tools_root / "anti-analysis" / "scyllahide"
+    plugs = tools_root / "debuggers" / "x64dbg" / "release" / "x64" / "plugins"
+    if not (src / "x64").exists() or not plugs.parent.exists():
+        return "extracted to anti-analysis/scyllahide (install into x64dbg manually)"
+    for name in ("HookLibraryx64.dll", "ScyllaHideX64Plugin.dp64", "scylla_hide.ini"):
+        f = src / "x64" / name
+        if f.exists():
+            shutil.copy2(f, plugs / name)
+    return f"installed into {plugs}"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tools", default=",".join(DEFAULT),
+                    help=f"comma list from: {','.join(CATALOG)} (default: standard set)")
+    ap.add_argument("--tools-root", default=str(DEFAULT_TOOLS_ROOT),
+                    help="tools install root (default: <repo-parent>/tools)")
+    ap.add_argument("--list", action="store_true", help="print the catalog and exit")
+    args = ap.parse_args()
+
+    if args.list:
+        for k, v in CATALOG.items():
+            tag = " [big]" if v.get("big") else ""
+            _log(f"{k:<15} -> tools/{v['dest']}{tag}   {v.get('hint', '')}")
+        return 0
+
+    if os.name != "nt":
+        _log("ERROR: this bootstrap is Windows-only (per project scope).")
+        return 2
+
+    tools_root = Path(args.tools_root).resolve()
+    tools_root.mkdir(parents=True, exist_ok=True)
+    results: dict[str, dict] = {}
+
+    for key in [k.strip() for k in args.tools.split(",") if k.strip()]:
+        entry = CATALOG.get(key)
+        if not entry:
+            results[key] = {"status": "unknown-tool"}
+            _log(f"[{key}] UNKNOWN — run with --list")
+            continue
+        try:
+            found = _already_installed(tools_root, entry)
+            if found:
+                results[key] = {"status": "found", "path": found}
+                _log(f"[{key}] already installed: {found}")
+                continue
+
+            dest = tools_root / entry["dest"]
+            if entry.get("direct"):
+                dest.mkdir(parents=True, exist_ok=True)
+                out = dest / Path(entry["marker"]).name
+                out.write_bytes(_http_get(entry["direct"], timeout=300))
+                results[key] = {"status": "installed", "path": str(out)}
+                _log(f"[{key}] downloaded -> {out}")
+            elif entry.get("raw_exe"):
+                dest.mkdir(parents=True, exist_ok=True)
+                url = _latest_asset(entry["repo"], entry["asset"])
+                if not url:
+                    raise RuntimeError("no matching release asset")
+                out = dest / entry["raw_exe"]
+                out.write_bytes(_http_get(url, timeout=300))
+                results[key] = {"status": "installed", "path": str(out)}
+                _log(f"[{key}] downloaded -> {out}")
+            else:
+                url = _latest_asset(entry["repo"], entry["asset"])
+                if not url:
+                    raise RuntimeError("no matching release asset")
+                _log(f"[{key}] downloading {url}")
+                _install_zip(url, dest, entry.get("flatten"))
+                results[key] = {"status": "installed", "path": str(dest / entry['marker'])}
+                _log(f"[{key}] installed -> {dest / entry['marker']}")
+
+            if entry.get("post") == "scyllahide":
+                note = _post_scyllahide(tools_root)
+                results[key]["note"] = note
+                _log(f"[{key}] {note}")
+        except Exception as exc:
+            results[key] = {"status": "failed", "error": str(exc), "hint": entry.get("hint")}
+            _log(f"[{key}] FAILED: {exc} — hint: {entry.get('hint')}")
+
+    # x64dbg-automate pyclient plugin wiring (pip package ships the plugin dll)
+    try:
+        import x64dbg_automate  # type: ignore
+        pkg = Path(x64dbg_automate.__file__).parent
+        plugs = tools_root / "debuggers" / "x64dbg" / "release" / "x64" / "plugins"
+        dp64 = list(pkg.rglob("*.dp64")) + list(pkg.rglob("x64dbg_automate*.dp64"))
+        if plugs.parent.exists() and dp64:
+            for f in dp64:
+                shutil.copy2(f, plugs / f.name)
+            _log(f"[x64dbg-automate] plugin -> {plugs}")
+    except Exception:
+        pass
+
+    ok = sum(1 for r in results.values() if r["status"] in ("found", "installed"))
+    _log("")
+    _log(json.dumps({"tools_root": str(tools_root), "ok": ok,
+                     "total": len(results), "results": results}, indent=2))
+    _log(f"\nNext: .venv\\Scripts\\python -m universal_re_mcp.server --doctor")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

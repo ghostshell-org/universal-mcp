@@ -1,0 +1,13 @@
+{
+  "//": "Cursor / Windsurf / generic stdio MCP client — merge into the client's mcp config (~/.cursor/mcp.json, ~/.codeium/windsurf/mcp_config.json, or settings UI)",
+  "mcpServers": {
+    "universal-re": {
+      "command": "C:/path/to/universal-mcp/.venv/Scripts/python.exe",
+      "args": ["-m", "universal_re_mcp.server", "--ext", "static,triage,dbg,script"],
+      "env": {
+        "GHIDRA_INSTALL_DIR": "C:/path/to/ghidra",
+        "JAVA_HOME": "C:/path/to/jdk21"
+      }
+    }
+  }
+}

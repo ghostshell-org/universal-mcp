@@ -1,0 +1,10 @@
+name: script escape hatches
+extensions: static,triage,script
+calls:
+  - tool: db_open
+    args: {path: "${FIXTURES}/crackme_win64.exe", engine: r2}
+  - tool: script_r2_cmd
+    args: {session_id: "${SID}", command: aflc}
+  - tool: db_close
+    args: {session_id: "${SID}"}
+expect: {min_tools_ok: 3}

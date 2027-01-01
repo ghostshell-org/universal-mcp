@@ -1,0 +1,12 @@
+name: r2 static surface
+extensions: static,triage
+calls:
+  - tool: db_open
+    args: {path: "${FIXTURES}/crackme_win64.exe", engine: r2}
+  - tool: static_functions
+    args: {session_id: "${SID}", filter: check}
+  - tool: static_decompile
+    args: {session_id: "${SID}", address: sym.check_pw}
+  - tool: db_close
+    args: {session_id: "${SID}"}
+expect: {min_tools_ok: 4}

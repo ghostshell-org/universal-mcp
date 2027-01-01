@@ -1,0 +1,10 @@
+name: anti-anti-debug suite installs
+extensions: static,triage,dbg
+calls:
+  - tool: anti_bypass
+    args: {path: "${FIXTURES}/loop_target.exe"}
+  - tool: dbg_wait_event
+    args: {session_id: "${SID}", timeout_s: 3}
+  - tool: dbg_exit
+    args: {session_id: "${SID}", mode: detach}
+expect: {min_tools_ok: 3}
