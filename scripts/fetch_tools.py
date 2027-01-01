@@ -401,7 +401,12 @@ def _venv_python() -> Path:
 
 def _download_stream(url: str, out: Path, token: str | None = None) -> None:
     """Stream a (large) file to disk instead of buffering it in memory."""
-    req = urllib.request.Request(url, headers={"User-Agent": "universal-re-mcp-fetch"})
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "universal-re-mcp-fetch",
+        # api.github.com release-asset urls return JSON metadata unless this
+        # Accept header is set; harmless for every other host.
+        "Accept": "application/octet-stream",
+    })
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,11 +1,22 @@
+# portable paths (repo-relative; were hardcoded local D:\ paths)
+from pathlib import Path as _Path
+import shutil as _shutil
+REPO_ROOT = _Path(__file__).resolve().parents[2]
+REPO_SRC = REPO_ROOT / "src"
+VENV_PY = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+FIXTURES = REPO_ROOT / "fixtures"
+ARTIFACTS = REPO_ROOT / "artifacts"
+TOOLS_ROOT = REPO_ROOT.parent / "tools"
+GDB = _shutil.which("gdb") or str(TOOLS_ROOT / "_gdb" / "gdb.exe")
+
 import sys, time
-sys.path.insert(0, r"D:\Hacking\Reverse Engeneering\universal-re-mcp\src")
+sys.path.insert(0, str(REPO_SRC))
 from universal_re_mcp.config import load_config
 from universal_re_mcp.dal.manager import DebuggerManager
 from universal_re_mcp.tools.anti_tools import FRIDA_BYPASS_JS
 cfg = load_config()
 dm = DebuggerManager(cfg, {"debuggers": {"frida": {"available": True}}})
-sess = dm.start(r"D:\Hacking\Reverse Engeneering\universal-re-mcp\fixtures\loop_target.exe",
+sess = dm.start(str(FIXTURES / "loop_target.exe"),
                 backend="frida", backend_options={"resume": False})
 be = sess.backend
 name = "anti_test"

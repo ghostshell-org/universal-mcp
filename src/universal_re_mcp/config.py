@@ -82,7 +82,7 @@ class ToolPaths:
 def detect_paths() -> ToolPaths:
     re_root_candidates = [
         os.environ.get("RE_ROOT"),
-        r"D:\Hacking\Reverse Engeneering",
+        str(Path(__file__).resolve().parents[3]),  # repo parent = tools/ sibling
         str(Path.home() / "Hacking" / "Reverse Engeneering"),
     ]
     re_root = _first_existing(re_root_candidates)

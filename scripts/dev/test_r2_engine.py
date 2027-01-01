@@ -1,8 +1,19 @@
+# portable paths (repo-relative; were hardcoded local D:\ paths)
+from pathlib import Path as _Path
+import shutil as _shutil
+REPO_ROOT = _Path(__file__).resolve().parents[2]
+REPO_SRC = REPO_ROOT / "src"
+VENV_PY = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+FIXTURES = REPO_ROOT / "fixtures"
+ARTIFACTS = REPO_ROOT / "artifacts"
+TOOLS_ROOT = REPO_ROOT.parent / "tools"
+GDB = _shutil.which("gdb") or str(TOOLS_ROOT / "_gdb" / "gdb.exe")
+
 import sys, json, time
-sys.path.insert(0, r"D:\Hacking\Reverse Engeneering\universal-re-mcp\src")
+sys.path.insert(0, str(REPO_SRC))
 from universal_re_mcp.eal.r2_engine import R2Engine
 t0=time.time()
-e = R2Engine(r"D:\Hacking\Reverse Engeneering\universal-re-mcp\fixtures\crackme_win64.exe", artifacts_dir=r"D:\Hacking\Reverse Engeneering\universal-re-mcp\artifacts")
+e = R2Engine(str(FIXTURES / "crackme_win64.exe"), artifacts_dir=str(ARTIFACTS))
 print("INFO", json.dumps(e.info().to_dict())[:350])
 print("FNS", json.dumps(e.functions(limit=3))[:300])
 print("DEC", e.decompile("sym.check_pw")["pseudocode"][:240])

@@ -1,9 +1,20 @@
+# portable paths (repo-relative; were hardcoded local D:\ paths)
+from pathlib import Path as _Path
+import shutil as _shutil
+REPO_ROOT = _Path(__file__).resolve().parents[2]
+REPO_SRC = REPO_ROOT / "src"
+VENV_PY = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+FIXTURES = REPO_ROOT / "fixtures"
+ARTIFACTS = REPO_ROOT / "artifacts"
+TOOLS_ROOT = REPO_ROOT.parent / "tools"
+GDB = _shutil.which("gdb") or str(TOOLS_ROOT / "_gdb" / "gdb.exe")
+
 import asyncio, json, os
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-PY = r"D:\Hacking\Reverse Engeneering\universal-re-mcp\.venv\Scripts\python.exe"
-FIX = r"D:\Hacking\Reverse Engeneering\universal-re-mcp\fixtures\crackme_auto.exe"
+PY = str(VENV_PY)
+FIX = str(FIXTURES / "crackme_auto.exe")
 
 def J(res):
     try: return json.loads(res.content[0].text)
@@ -12,7 +23,7 @@ def J(res):
 async def main():
     params = StdioServerParameters(command=PY,
         args=["-m","universal_re_mcp.server","--ext","static,triage,dbg,proxy"],
-        env={**os.environ, "PYTHONPATH": r"D:\Hacking\Reverse Engeneering\universal-re-mcp\src"})
+        env={**os.environ, "PYTHONPATH": str(REPO_SRC)})
     async with stdio_client(params) as (r,w):
         async with ClientSession(r,w) as s:
             await s.initialize()
